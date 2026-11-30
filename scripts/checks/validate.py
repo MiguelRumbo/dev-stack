@@ -69,6 +69,34 @@ def frontmatter(text):
     return fields
 
 
+AGENT_MODELS = {"sonnet", "opus", "haiku", "fable", "inherit"}
+AGENT_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+
+
+def check_agents(plugin_dir):
+    """Frontmatter de agents/*.md según https://code.claude.com/docs/en/sub-agents."""
+    names = set()
+    for agent_md in sorted(plugin_dir.glob("agents/*.md")):
+        fm = frontmatter(agent_md.read_text(encoding="utf-8"))
+        if fm is None:
+            err(f"{rel(agent_md)}: falta frontmatter YAML")
+            continue
+        name = fm.get("name", "")
+        if name != agent_md.stem:
+            err(f"{rel(agent_md)}: name '{name}' no coincide con el archivo '{agent_md.stem}'")
+        if ":" in name:
+            err(f"{rel(agent_md)}: name no puede llevar ':'")
+        if not fm.get("description"):
+            err(f"{rel(agent_md)}: falta description")
+        model = fm.get("model", "inherit")
+        if model not in AGENT_MODELS and not model.startswith("claude-"):
+            err(f"{rel(agent_md)}: model '{model}' no es {', '.join(sorted(AGENT_MODELS))} ni un id claude-*")
+        if "effort" in fm and fm["effort"] not in AGENT_EFFORTS:
+            err(f"{rel(agent_md)}: effort '{fm['effort']}' no es {', '.join(sorted(AGENT_EFFORTS))}")
+        names.add(name)
+    return names
+
+
 def check_skills(plugin_dir):
     names = set()
     for skill_md in sorted(plugin_dir.glob("skills/*/SKILL.md")):
@@ -164,7 +192,7 @@ def main():
             for lic in ("LICENSE",):
                 if not (pdir / lic).exists():
                     err(f"{rel(pdir)}: falta {lic}")
-            skills_by_plugin[name] = check_skills(pdir)
+            skills_by_plugin[name] = check_skills(pdir) | check_agents(pdir)
             check_hooks(pdir, manifest)
         elif isinstance(src, dict):
             kind = src.get("source")
@@ -195,7 +223,7 @@ def main():
         for f in texts:
             for ref in re.findall(r"metodo:([a-z][a-z0-9-]*)", f.read_text(encoding="utf-8")):
                 if ref not in own:
-                    err(f"{rel(f)}: referencia a metodo:{ref}, skill que no existe")
+                    err(f"{rel(f)}: referencia a metodo:{ref}, skill o agente que no existe")
         init = metodo / "skills" / "init" / "SKILL.md"
         if init.exists():
             for ref in set(re.findall(r"`(templates/[^`\s]+)`", init.read_text(encoding="utf-8"))):
