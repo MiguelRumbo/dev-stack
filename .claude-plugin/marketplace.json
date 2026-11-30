@@ -6,7 +6,7 @@
     "name": "MiguelRumbo"
   },
   "metadata": {
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "plugins": [
     {
@@ -98,6 +98,26 @@
       "skills": [
         "./c4designer",
         "./adr-scribe"
+      ]
+    },
+    {
+      "name": "ecc-agents",
+      "source": "./plugins/ecc-agents",
+      "description": "OPCIONAL. 11 subagentes especialistas de ECC (revisores TS/Python/BD, builds rotos, fallos silenciosos, E2E, rendimiento, tipos, cobertura, accesibilidad, código muerto). Sin skills ni hooks. Los despacha metodo:balanceador.",
+      "category": "development"
+    },
+    {
+      "name": "agent-browser",
+      "source": {
+        "source": "github",
+        "repo": "vercel-labs/agent-browser",
+        "sha": "3f43a2affd9944298104b7bb39d5f241aef85e91"
+      },
+      "strict": false,
+      "description": "OPCIONAL. Automatización de navegador por CLI (Vercel): navegar, llenar formularios, capturas, E2E y QA exploratorio. Requiere `npm i -g agent-browser && agent-browser install`.",
+      "category": "development",
+      "skills": [
+        "./skills/agent-browser"
       ]
     }
   ]
