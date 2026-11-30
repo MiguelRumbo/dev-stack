@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copia frontend-design y el subconjunto de emil-design-eng desde el sha fijado en
-# scripts/vendored.lock. Para mover a una versión nueva: python scripts/update-pins.py --apply
+# Copia frontend-design, el subconjunto de emil-design-eng y los agentes de ecc-agents desde
+# el sha fijado en scripts/vendored.lock. Para mover a una versión nueva: python scripts/update-pins.py --apply
 # Uso: bash scripts/sync-vendored.sh   (desde cualquier carpeta)
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,9 +31,21 @@ for s in emil-design-eng animate animate-expo animation-vocabulary review-animat
 done
 cp "$tmp/emil/LICENSE" "$root/plugins/emil-design-eng/LICENSE"
 
+# Solo agentes especialistas de ECC: el plugin completo trae ~430 skills (~50k tokens fijos por
+# sesión) y 28 hooks. Criterio de la lista en docs/COMPATIBILIDAD.md.
+fetch_pinned affaan-m/ecc "$tmp/ecc"
+mkdir -p "$root/plugins/ecc-agents/agents"
+rm -f "$root/plugins/ecc-agents/agents/"*.md
+for a in typescript-reviewer python-reviewer database-reviewer build-error-resolver \
+         silent-failure-hunter e2e-runner performance-optimizer type-design-analyzer \
+         pr-test-analyzer a11y-architect refactor-cleaner; do
+  cp "$tmp/ecc/agents/$a.md" "$root/plugins/ecc-agents/agents/"
+done
+cp "$tmp/ecc/LICENSE" "$root/plugins/ecc-agents/LICENSE"
+
 # Un cambio de contenido sin subir version no llega a quien ya tiene el plugin instalado.
 py=$(command -v python3 || command -v python || command -v py) || { echo "Falta Python" >&2; exit 1; }
-for p in frontend-design emil-design-eng; do
+for p in frontend-design emil-design-eng ecc-agents; do
   "$py" "$root/scripts/bump-version.py" "$p" --if-changed
 done
 

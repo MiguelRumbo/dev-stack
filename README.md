@@ -2,8 +2,12 @@
 
 Marketplace personal de plugins para Claude Code. Junta las skills de terceros que uso con
 un plugin propio (`metodo`) que dice cómo trabajamos: fases, arquitectura modular por
-contratos, patrones, documentación en `docs/` con bitácora, convenciones de git y seguridad
-(OWASP, ISO 27001, IA).
+contratos, patrones, documentación en `docs/` con bitácora, convenciones de git, seguridad
+(OWASP, ISO 27001, IA) y un balanceador que reparte el trabajo entre subagentes por modelo y
+esfuerzo.
+
+También se instala en **Codex, Gemini CLI y Antigravity** con
+`bash scripts/install-agents.sh <herramienta>` (ver [`docs/MULTI-AGENTE.md`](docs/MULTI-AGENTE.md)).
 
 ## Instalar
 
@@ -25,7 +29,11 @@ claude plugin install impeccable@dev-stack          # auditoría de diseño
 # 4. Opcionales
 claude plugin install emil-design-eng@dev-stack     # animación, Expo/React Native
 claude plugin install c4-skills@dev-stack           # C4 + ADR, por proyecto facturable
+claude plugin install ecc-agents@dev-stack          # 11 subagentes especialistas de ECC
+claude plugin install agent-browser@dev-stack       # navegador por CLI para E2E y QA
 ```
+
+`agent-browser` necesita además su CLI: `npm i -g agent-browser && agent-browser install`.
 
 Dentro de una sesión funciona igual con `/plugin marketplace add …` e `/plugin install …`.
 
@@ -50,15 +58,17 @@ Para que un proyecto registre el marketplace solo, en `.claude/settings.json` de
 /metodo:init
 ```
 
-Crea `CLAUDE.md`, `docs/` (índice, arquitectura, bitácora, ADRs, plantilla de módulo,
-`seguridad.md`), `.gitignore` y, si eliges arquitectura modular, la regla de lint contra imports cruzados.
-Después, cualquier tarea no trivial pasa por `metodo:metodo`.
+Crea `AGENTS.md` (las instrucciones del proyecto, que leen Claude Code, Codex, Gemini CLI y
+Antigravity), `CLAUDE.md` y `GEMINI.md` que lo importan, `docs/` (índice, arquitectura,
+bitácora, ADRs, plantilla de módulo, `seguridad.md`), `.gitignore` y, si eliges arquitectura
+modular, la regla de lint contra imports cruzados. En un proyecto que solo tiene `CLAUDE.md`,
+lo migra a `AGENTS.md`. Después, cualquier tarea no trivial pasa por `metodo:metodo`.
 
 ## Qué hace cada pieza
 
 | Plugin | Rol en el flujo | Fase |
 |---|---|---|
-| **metodo** (propio) | Árbitro. Fases, qué skill cuándo, arquitectura modular, patrones, docs, git, seguridad | Todas |
+| **metodo** (propio) | Árbitro. Fases, qué skill cuándo, arquitectura modular, patrones, docs, git, seguridad. `balanceador` + 6 agentes (explorador, planificador, implementador, revisor, auditor-seguridad, documentador) | Todas |
 | **superpowers** | Brainstorm, plan, TDD, debugging, verificación, cierre de rama | 1–6 |
 | **ponytail** | Código mínimo que funciona; revisión de bloat; respuestas compactas | 4–5 |
 | **ui-ux-pro-max** | Propone estilos, paletas, fuentes, guías por stack | 2 |
@@ -67,16 +77,46 @@ Después, cualquier tarea no trivial pasa por `metodo:metodo`.
 | **impeccable** | Audita y pule lo construido. No decide dirección | 5 |
 | **emil-design-eng** | Animación y microinteracciones, incl. Expo | 2, 4 |
 | **c4-skills** | Diagramas C4 (`c4-model`) y ADRs (`adr-scribe`) | 2, 6 |
+| **ecc-agents** | Revisores TS/Python/BD, builds rotos, fallos silenciosos, E2E, rendimiento, tipos, cobertura, accesibilidad, código muerto. Los despacha el balanceador | 4, 5 |
+| **agent-browser** | Navegador por CLI: E2E, QA exploratorio, formularios, capturas | 5 |
+
+### El balanceador
+
+Con dos o más tareas en un plan, `metodo:balanceador` puntúa cada una (alcance, riesgo ×2,
+incertidumbre, contexto, verificabilidad; de 0 a 18) y de ahí sale el tier:
+
+| Puntaje | Tier | Claude Code | Agente típico |
+|---|---|---|---|
+| 0–4 | ligero | haiku · low | explorador, documentador |
+| 5–8 | medio | sonnet · medium | implementador |
+| 9–12 | alto | opus · high | planificador, auditor-seguridad |
+| 13–18 | crítico | opus · xhigh | se parte en tareas más chicas |
+
+Riesgo 3 (auth, pagos, datos personales, producción) sube a tier alto como mínimo; tareas de
+2 o menos no se delegan; el revisor nunca va en un tier menor que el implementador; las
+independientes van en paralelo (3–4 a la vez); los subagentes no commitean. El equivalente
+en Codex, Gemini y Antigravity está en
+[`plugins/metodo/skills/balanceador/HERRAMIENTAS.md`](plugins/metodo/skills/balanceador/HERRAMIENTAS.md).
+
+### Evaluados y no incluidos
+
+- **ECC completo** (affaan-m/ECC): ~430 skills, 72 agentes y 28 hooks; ~50k tokens fijos por
+  sesión, más de cinco veces todo este stack. Se toman solo 11 agentes (`ecc-agents`).
+- **claude-mem**: memoria entre sesiones. Funciona con el stack, pero duplica lo que hacen
+  `docs/BITACORA.md` y la memoria de Claude Code, cuesta ~2.9k tokens fijos más 9 hooks y un
+  servicio local, gasta tokens extra resumiendo cada sesión y trae telemetría activada.
+  Detalle en [`docs/COMPATIBILIDAD.md`](docs/COMPATIBILIDAD.md).
 
 El detalle de fases, reparto y arbitraje está en
 [`plugins/metodo/skills/metodo/SKILL.md`](plugins/metodo/skills/metodo/SKILL.md).
 
 ## Dónde va cada instrucción
 
-| Quiero que Claude… | Va en |
+| Quiero que el agente… | Va en |
 |---|---|
 | …siga el mismo método en **todos** mis proyectos | `plugins/metodo/skills/*` (este repo) |
-| …sepa cosas de **un** proyecto (stack, comandos, reglas propias) | `CLAUDE.md` del proyecto (plantilla en `plugins/metodo/templates/CLAUDE.md`) |
+| …sepa cosas de **un** proyecto (stack, comandos, reglas propias) | `AGENTS.md` del proyecto (plantilla en `plugins/metodo/templates/AGENTS.md`); `CLAUDE.md` y `GEMINI.md` lo importan |
+| …haga algo solo en Claude Code o solo en Gemini/Antigravity | `CLAUDE.md` o `GEMINI.md` del proyecto, debajo del import |
 | …recuerde qué se hizo y qué se decidió | `docs/BITACORA.md` del proyecto |
 | …entienda un módulo sin leer el código | `docs/modulos/<modulo>.md` |
 | …sepa por qué se eligió X y no Y | `docs/adr/` |
@@ -85,7 +125,7 @@ El detalle de fases, reparto y arbitraje está en
 | …use una regla de diseño visual del proyecto | `.interface-design/system.md` (y `DESIGN.md` si usas impeccable) |
 
 Regla práctica: si una instrucción la repetirías en dos proyectos, es del stack; si no, del
-`CLAUDE.md`. `CLAUDE.md` se mantiene corto porque las reglas gordas viven en las skills.
+`AGENTS.md`. `AGENTS.md` se mantiene corto porque las reglas gordas viven en las skills.
 
 ## Mantener el marketplace
 
@@ -102,9 +142,11 @@ GitHub Actions corre el mismo script en cada push a `main` y en cada PR, en Linu
 (`.github/workflows/ci.yml`). Es el doble check: lo que pasa en local pasa allí.
 
 Qué se comprueba: JSON y manifiestos válidos, plugins de terceros fijados a un `sha`, skills con
-frontmatter correcto, rutas de hooks y plantillas, referencias `metodo:<skill>` existentes,
-ningún nombre personal en skills/plantillas, 14 pruebas de los hooks y la validación oficial
-de Claude Code con `--strict` (los avisos también fallan).
+frontmatter correcto, rutas de hooks y plantillas, referencias `metodo:<skill>` y `metodo:<agente>` existentes,
+frontmatter de agentes (modelo y esfuerzo válidos), ningún nombre personal en
+skills/plantillas, 18 pruebas de los hooks, los paquetes para Codex/Gemini/Antigravity
+(`scripts/tests/harness.py`; con `gemini extensions validate` si está instalado) y la
+validación oficial de Claude Code con `--strict` (los avisos también fallan).
 
 También lo que claude.ai rechaza al sincronizar el marketplace aunque Claude Code lo acepte:
 campos de `plugin.json` o de hooks que no reconoce (como `icon`; el icono se toma solo de
@@ -142,7 +184,7 @@ Actions → CI sobre la rama.
 ### Versión de los plugins de este repo
 
 Claude Code solo entrega una copia nueva de un plugin cuando cambia su `version` en
-`plugin.json`. Por eso `metodo`, `frontend-design` y `emil-design-eng` llevan `version`, y el CI
+`plugin.json`. Por eso `metodo`, `frontend-design`, `emil-design-eng` y `ecc-agents` llevan `version`, y el CI
 (`scripts/checks/versions.py`) falla si un PR cambia algo dentro de `plugins/<x>/` sin subirla.
 Así cada versión corresponde a un solo contenido y los usuarios solo reciben lo que publicas
 a propósito, aunque `main` siga avanzando.
@@ -176,11 +218,13 @@ dev-stack/
   .claude-plugin/marketplace.json
   plugins/
     metodo/                 # plugin propio
-      skills/{metodo,arquitectura-modular,patrones-diseno,documentacion,git-flujo,seguridad,init}/
-      hooks/                # SessionStart: inyecta método + estado; Stop: avisa docs pendientes
-      templates/            # CLAUDE.md y docs/ que copia /metodo:init
+      skills/{metodo,balanceador,arquitectura-modular,patrones-diseno,documentacion,git-flujo,seguridad,init}/
+      agents/               # explorador, planificador, implementador, revisor, auditor-seguridad, documentador
+      hooks/                # SessionStart: inyecta método + estado (texto en contexto.txt); Stop: avisa docs pendientes
+      templates/            # AGENTS.md, CLAUDE.md, GEMINI.md y docs/ que copia /metodo:init
     frontend-design/        # vendorizado de anthropics/skills
     emil-design-eng/        # vendorizado (subconjunto) de emilkowalski/skill
+    ecc-agents/             # vendorizado (11 agentes) de affaan-m/ECC
   .github/workflows/        # ci.yml (cada push/PR), update-pins.yml (mensual), release-tags.yml
   scripts/
     ci.sh                   # CI local = CI en GitHub
@@ -188,16 +232,20 @@ dev-stack/
     sync-vendored.sh        # copias vendorizadas al sha de vendored.lock (sube su version si cambian)
     bump-version.py         # subir version de un plugin de este repo
     tag-releases.sh         # tags <plugin>--v<version> que falten (lo usa release-tags.yml)
+    build-harness.py        # empaqueta el stack para Codex, Gemini CLI o Antigravity
+    install-agents.sh       # build-harness.py --install
     vendored.lock
     checks/validate.py      # validación estructural
     checks/versions.py      # plugin cambiado => version subida
     tests/hooks.sh          # pruebas de los hooks
+    tests/harness.py        # pruebas de los paquetes para otras herramientas
   docs/COMPATIBILIDAD.md
+  docs/MULTI-AGENTE.md      # Codex, Gemini CLI y Antigravity
   docs/PINS.md              # versiones fijadas (generado)
 ```
 
 ## Licencias
 
 `metodo` es MIT. Los plugins vendorizados conservan su licencia original (Apache-2.0 para
-frontend-design, MIT para Emil) con sus `LICENSE` y `NOTICE`. Los demás se descargan de sus
+frontend-design, MIT para Emil y para ECC) con sus `LICENSE` y `NOTICE`. Los demás se descargan de sus
 repos y no se redistribuyen aquí.

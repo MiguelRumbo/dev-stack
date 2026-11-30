@@ -150,7 +150,7 @@ este mapa:
 | 8.28 Codificación segura | Reglas de §2 | Este archivo, revisiones |
 | 8.29 Pruebas de seguridad | Tests negativos, SAST, `/security-review` | Tests, CI |
 | 8.30 Desarrollo externalizado | Código de IA y de terceros se revisa igual | PRs, bitácora |
-| 8.31 Separación de entornos | dev / staging / prod con credenciales distintas | `CLAUDE.md`, guías |
+| 8.31 Separación de entornos | dev / staging / prod con credenciales distintas | `AGENTS.md`, guías |
 | 8.32 Gestión de cambios | Planes, commits atómicos, PR, bitácora | `docs/planes/`, git, `BITACORA.md` |
 | 8.33 Información de prueba | Datos sintéticos o anonimizados, nunca copia de prod | Fixtures |
 

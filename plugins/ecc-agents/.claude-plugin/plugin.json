@@ -1,0 +1,8 @@
+{
+  "name": "ecc-agents",
+  "version": "1.0.0",
+  "description": "Subagentes especialistas de ECC (affaan-m/ECC): revisores de TypeScript, Python y bases de datos, resolución de builds, fallos silenciosos, E2E, rendimiento, diseño de tipos, cobertura de tests, accesibilidad y limpieza de código muerto. Sin skills ni hooks. Copia vendorizada; actualizar con scripts/sync-vendored.sh.",
+  "author": { "name": "Affaan Mustafa (agentes); empaquetado en dev-stack" },
+  "license": "MIT",
+  "homepage": "https://github.com/affaan-m/ECC"
+}

@@ -41,6 +41,15 @@ out=$(cd "$d" && bash "$hooks/session-start.sh")
 valid_json "$out"; check "con bitácora y comillas: JSON válido" $?
 contains "$out" "dos"; check "con bitácora: incluye últimas entradas" $?
 contains "$out" "comentarios en codigo: completos"; check "lee el modo de comentarios de CLAUDE.md" $?
+contains "$out" "solo tiene CLAUDE.md"; check "solo CLAUDE.md: propone pasar a AGENTS.md" $?
+
+printf '# P\nUsa dev-stack.\n- **Comentarios en código:** minimos\n' > "$d/AGENTS.md"
+printf '@AGENTS.md\n' > "$d/CLAUDE.md"
+out=$(cd "$d" && bash "$hooks/session-start.sh")
+valid_json "$out"; check "con AGENTS.md: JSON válido" $?
+contains "$out" "comentarios en codigo: minimos"; check "lee el modo de comentarios de AGENTS.md" $?
+! contains "$out" "solo tiene CLAUDE.md" && ! contains "$out" "no mencionan el stack"; check "AGENTS.md + CLAUDE.md que lo importa: sin avisos" $?
+rm "$d/AGENTS.md"
 
 printf '# B\n\n## Índice\n\n## 2026-01-01 — uno\n\n## 2026-01-02 — dos\n\n## Archivo histórico\n\n- 2025-Q4\n' > "$d/docs/BITACORA.md"
 out=$(cd "$d" && bash "$hooks/session-start.sh")

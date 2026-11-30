@@ -1,0 +1,5 @@
+Este plugin contiene un subconjunto de agentes copiados sin modificar desde
+https://github.com/affaan-m/ECC (licencia MIT, ver LICENSE).
+Se empaqueta un subconjunto porque el plugin original trae 72 agentes, ~430 skills y 28
+hooks (~50k tokens fijos por sesión). La lista y el criterio están en
+scripts/sync-vendored.sh y docs/COMPATIBILIDAD.md.

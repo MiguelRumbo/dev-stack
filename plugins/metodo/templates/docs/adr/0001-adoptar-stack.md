@@ -12,7 +12,7 @@ estructura, pierde decisiones y deja código sin documentar.
 
 ## Opciones consideradas
 
-1. Sin método: CLAUDE.md libre, documentación cuando se acuerde.
+1. Sin método: AGENTS.md / CLAUDE.md libres, documentación cuando se acuerde.
 2. Stack dev-stack con arquitectura modular por contratos.
 3. Stack dev-stack con carpeta plana (proyecto pequeño).
 

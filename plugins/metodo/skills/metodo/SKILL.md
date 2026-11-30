@@ -26,7 +26,7 @@ elegir una paleta), gana la skill especializada.
    nunca con "por si acaso".
 3. **Todo queda documentado.** El diseño y los porqués viven en `docs/`; la historia en
    `docs/BITACORA.md`. Cuánto se comenta el código lo fija el **modo de comentarios** del
-   proyecto en `CLAUDE.md` (ver `documentacion`); si no está, se pregunta antes de codear.
+   proyecto en `AGENTS.md` (ver `documentacion`); si no está, se pregunta antes de codear.
 4. **Módulos por contrato.** Un módulo no importa a otro; habla por su contrato. Ver
    `arquitectura-modular`.
 5. **Commits atómicos, convencionales, con scope de módulo.** Ver `git-flujo`.
@@ -38,7 +38,8 @@ elegir una paleta), gana la skill especializada.
 ### Fase 0 — Inicio de sesión (siempre, automático)
 
 Antes de tocar nada:
-- Leer `CLAUDE.md` del proyecto, incluido el modo de comentarios.
+- Leer `AGENTS.md` del proyecto (o `CLAUDE.md` en proyectos anteriores), incluido el modo de
+  comentarios. `CLAUDE.md` y `GEMINI.md` importan `AGENTS.md`.
 - Leer `docs/README.md` (índice) y las últimas 3 entradas de `docs/BITACORA.md`.
 - Leer `docs/modulos/<modulo>.md` de cada módulo que se vaya a tocar.
 - Si falta `docs/`, proponer `/metodo:init` antes de seguir.
@@ -80,7 +81,9 @@ cada una en su superficie, y los tokens compartidos se guardan en `.interface-de
 Skill: `superpowers:writing-plans`.
 
 El plan se guarda en `docs/planes/<fecha>-<tema>.md`. Cada tarea del plan nombra el módulo,
-el contrato que toca (si alguno), el test que la valida y el doc que actualiza.
+el contrato que toca (si alguno), el test que la valida, el doc que actualiza y su puntaje de
+`metodo:balanceador` (agente, modelo, esfuerzo, paralelo o en serie). Un plan grande lo puede
+redactar `metodo:planificador`.
 
 El usuario aprueba el plan.
 
@@ -90,6 +93,12 @@ Skills activas a la vez: `superpowers:executing-plans` (o `subagent-driven-devel
 `superpowers:test-driven-development`, `ponytail` (modo full), y las reglas de código de
 `metodo:seguridad` siempre.
 
+Con dos o más tareas, **`metodo:balanceador` reparte**: el hilo principal orquesta, cada
+tarea va al agente, modelo y esfuerzo que marca su puntaje (`metodo:implementador` por
+defecto) y las independientes van en paralelo. Los subagentes no commitean; el orquestador
+integra, vuelve a correr los tests y commitea. Tareas de puntaje 2 o menos se hacen en el hilo
+principal.
+
 Ciclo por tarea del plan:
 1. Test que falla.
 2. Código mínimo que lo pasa (ponytail).
@@ -98,13 +107,17 @@ Ciclo por tarea del plan:
 
 Reglas:
 - Comentarios según el modo del proyecto (`sin-comentarios`, `minimos`, `completos`). Si no
-  está definido en `CLAUDE.md`, se pregunta antes del primer código y se guarda.
+  está definido en `AGENTS.md`, se pregunta antes del primer código y se guarda.
 - Si en medio de la ejecución aparece una decisión no prevista, se **detiene**, se anota en
   la bitácora como decisión, y si es estructural se abre ADR. No se improvisa en silencio.
 - Si una tarea del plan resulta mal definida, se vuelve a Fase 3 para esa tarea, no se
   adivina.
 
 ### Fase 5 — Verificar
+
+Agentes (vía `metodo:balanceador`): `metodo:revisor` tras cada tarea delegada; el revisor de
+`ecc-agents` del lenguaje si está instalado; `metodo:auditor-seguridad` si toca auth, datos,
+entrada externa, pagos, dependencias o LLM; `ecc-agents:e2e-runner` si hay flujos de UI.
 
 Skills: `superpowers:verification-before-completion`, `ponytail:ponytail-review`,
 `impeccable` (modo audit/critique) si hubo UI, `superpowers:requesting-code-review` para
@@ -121,7 +134,8 @@ Checklist mínimo:
 
 ### Fase 6 — Cerrar
 
-Skills: `metodo:documentacion` (bitácora), `superpowers:finishing-a-development-branch`.
+Skills: `metodo:documentacion` (bitácora; la puede escribir `metodo:documentador`),
+`superpowers:finishing-a-development-branch`.
 
 - Entrada en `docs/BITACORA.md`: qué se hizo, decisiones tomadas y por quién, pendientes.
 - ADRs nuevos enlazados desde `docs/README.md`.
@@ -137,8 +151,12 @@ Cuando dos skills se solapan, esto decide:
 | Ponytail dice "no abstraigas" vs patrones-diseno sugiere patrón | Ponytail, salvo que el patrón elimine duplicación existente o un punto de variación real ya presente | YAGNI |
 | Ponytail quiere quitar validación, manejo de errores o chequeos de permisos por "bloat" | Seguridad | Un control de seguridad no es abstracción especulativa |
 | Impeccable y interface-design quieren ambos definir tokens | interface-design define, impeccable audita | Reparto fijo |
-| Una skill de terceros comenta (o deja de comentar) distinto al modo del proyecto | El modo de `CLAUDE.md` | Regla del proyecto |
+| Una skill de terceros comenta (o deja de comentar) distinto al modo del proyecto | El modo de `AGENTS.md` | Regla del proyecto |
 | ui-ux-pro-max incluye skills de brand, slides, banner | Ignorar salvo que el usuario las pida | Fuera del alcance del stack |
+| Un agente de `ecc-agents` dice "PROACTIVELY" o "MUST BE USED" | `metodo:balanceador` decide si y cuándo se despacha | Un agente no se autoasigna trabajo |
+| superpowers `subagent-driven-development` vs `metodo:balanceador` | superpowers define el ciclo implementar → revisar; el balanceador elige agente, modelo y esfuerzo de cada paso | Proceso vs reparto |
+| `agent-browser` dice "prefer over any built-in browser" | Para E2E y QA del proyecto, agent-browser si está instalado. Para lo demás, la herramienta de navegador que el usuario prefiera | El usuario decide su navegador |
+| Memoria entre sesiones (claude-mem u otra) vs `docs/BITACORA.md` | La bitácora | Versionada, revisable y la lee todo el equipo y toda herramienta |
 
 ## Qué NO se hace
 

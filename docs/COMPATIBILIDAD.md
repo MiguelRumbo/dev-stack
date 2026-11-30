@@ -4,13 +4,14 @@ Revisado el 2026-11-09 clonando cada repo e instalando los plugins desde este ma
 con Claude Code 2.1.321. Los números de skills y tokens salen de `claude plugin details`.
 
 2026-11-10: `metodo` suma la skill `seguridad`. 2026-11-27: medido de nuevo con Claude Code
-2.1.332 (~1.65k).
+2.1.332 (~1.65k). 2026-11-30: `metodo` 1.2.0 suma `balanceador` y 6 agentes (~2.6k); entran
+`ecc-agents` y `agent-browser`; se evalúan ECC completo y claude-mem (abajo).
 
 ## Inventario real
 
 | Plugin | Origen | Formato upstream | Skills | Agents | Hooks | Siempre-en-contexto | Licencia |
 |---|---|---|---|---|---|---|---|
-| metodo | este repo | plugin | 7 | 0 | SessionStart, Stop | ~1.65k tok | MIT |
+| metodo | este repo | plugin | 8 | 6 | SessionStart, Stop | ~2.6k tok | MIT |
 | superpowers | obra/superpowers | plugin | 15 | 0 | SessionStart | ~0.85k | MIT |
 | ponytail | DietrichGebert/ponytail | plugin | 6 | 0 | SessionStart, SubagentStart, UserPromptSubmit | ~0.64k | MIT |
 | frontend-design | anthropics/skills → vendorizado aquí | skill suelta dentro de un plugin de 19 | 1 | 0 | — | ~0.08k | Apache-2.0 |
@@ -19,9 +20,56 @@ con Claude Code 2.1.321. Los números de skills y tokens salen de `claude plugin
 | interface-design | Dammyjay93/interface-design | plugin | 3 | 0 | — | ~0.3k | MIT |
 | emil-design-eng | emilkowalski/skill → vendorizado aquí | 18 skills sin plugin.json | 8 (subconjunto) | 0 | — | ~1.4k | MIT |
 | c4-skills | muthub-ai/c4-skills | 2 skills sin plugin.json (la entrada del marketplace es el manifiesto) | 2 | 0 | — | ~0.5k | MIT |
+| ecc-agents | affaan-m/ECC → vendorizado aquí | 72 agentes dentro de un plugin de ~430 skills | 0 | 11 (subconjunto) | — | ~0.86k | MIT |
+| agent-browser | vercel-labs/agent-browser | skill suelta sin plugin.json (`strict: false`) | 1 | 0 | — | ~0.34k | Apache-2.0 |
 
-Total si instalas los 9: **~6.8k tokens** siempre en contexto. Stack recomendado (sin emil):
-**~5.4k**.
+Total si instalas los 11: **~9.0k tokens** siempre en contexto. Stack recomendado (núcleo +
+diseño, sin emil, ecc-agents ni agent-browser): **~6.4k**.
+
+## Evaluados y no incluidos (2026-11-30)
+
+Medidos instalándolos en un perfil aislado de Claude Code 2.1.332.
+
+**ECC (affaan-m/ECC, v2.2.3).** 427 skills, 72 agentes, 99 comandos, 28 hooks en Node (varios
+`PreToolUse` sobre `.*`, es decir en cada llamada a una herramienta) y un MCP
+(`chrome-devtools`). **~50k tokens siempre en contexto**, más de cinco veces todo este stack (~9k con los 11 plugins), y
+solapa con casi todo: superpowers (planes, TDD), ponytail (simplificar), metodo (docs, git,
+seguridad), impeccable/frontend-design (diseño). No compensa instalarlo entero.
+
+Lo que sí aporta y no hay en el stack son sus **agentes especialistas**. Funcionan en todos
+los proyectos (instalados a nivel usuario se llaman `ecc:<agente>`), pero solo con ECC
+completo instalado. Por eso se vendorizan 11 en `ecc-agents`, sin skills ni hooks:
+typescript-reviewer, python-reviewer, database-reviewer, build-error-resolver,
+silent-failure-hunter, e2e-runner, performance-optimizer, type-design-analyzer,
+pr-test-analyzer, a11y-architect, refactor-cleaner. Criterio:
+
+- Fuera los que dependen de reglas o skills internas de ECC (react-reviewer,
+  react-build-resolver: leen `rules/react/*`) o de un MCP que el stack no instala
+  (docs-lookup: Context7).
+- Fuera los genéricos que cubren los agentes de `metodo` y que sus descripciones harían
+  competir por el mismo trabajo (planner, architect, code-reviewer, security-reviewer,
+  tdd-guide, doc-updater, code-explorer).
+- Fuera los de lenguajes o dominios fuera del stack (Kotlin, Rust, Go, Flutter, salud, redes…).
+  Se añaden a `scripts/sync-vendored.sh` cuando hagan falta.
+
+Varias descripciones dicen "PROACTIVELY" o "MUST BE USED". No se cambian (se vendorizan sin
+modificar); `metodo:metodo` deja escrito que los despacha `metodo:balanceador`.
+
+**claude-mem (thedotmack/claude-mem, v17.1.1).** Memoria entre sesiones: registra cada uso de
+herramienta, lo resume con un modelo "observador" y lo inyecta al iniciar. Es compatible (sus
+hooks usan campos válidos y no chocan con los de metodo), pero no entra en el marketplace:
+
+- **Duplica** lo que ya hacen `docs/BITACORA.md` (versionada, revisable, la lee todo el equipo
+  y toda herramienta) y la memoria propia de Claude Code.
+- **Costo:** ~2.9k tokens fijos (30 skills, varias ajenas al desarrollo), 9 hooks incluidos
+  `PreToolUse` en Read/Bash/Grep y `PostToolUse` en todo, un servicio local en Bun con SQLite
+  y Chroma, y llamadas extra a un modelo para resumir cada sesión.
+- **Privacidad:** telemetría anónima activada por defecto (`npx claude-mem telemetry disable`),
+  capturas de pantalla guardadas por defecto en `~/.claude-mem/`, sincronización a cmem.ai
+  opcional.
+
+Si se quiere probar: `claude plugin marketplace add thedotmack/claude-mem` aparte, con la
+telemetría apagada, y con la regla de `metodo:metodo`: ante una contradicción, gana la bitácora.
 
 ## Por qué dos están vendorizados
 
@@ -65,6 +113,10 @@ El informe de `update-pins.py` marca con ℹ️ los campos de hook nuevos de est
 | ADRs | c4-skills adr-scribe vs plantilla propia `docs/adr/0000-plantilla.md` | Mismo formato MADR. Con c4-skills instalada, adr-scribe redacta; sin ella, la plantilla. |
 | Hook Stop | metodo (aviso de docs) vs impeccable (design deep pass) | Ambos corren; metodo solo emite `systemMessage`, no bloquea. Sin conflicto. |
 | Hook SessionStart | metodo, superpowers, ponytail, impeccable | Cuatro inyecciones de contexto al arrancar. Es el costo "siempre-en-contexto" de la tabla. Aceptable. |
+| Ciclo con subagentes | superpowers subagent-driven-development vs `metodo:balanceador` | superpowers define el ciclo implementar → revisar; el balanceador elige agente, modelo y esfuerzo de cada paso. |
+| Agentes que se autoasignan ("PROACTIVELY", "MUST BE USED") | ecc-agents vs agentes de metodo | Los despacha el balanceador; sin ecc-agents, el agente de metodo del mismo rol. |
+| Navegador | agent-browser ("prefer over any built-in browser") vs Claude in Chrome / navegador integrado / Playwright | agent-browser para E2E y QA del proyecto; para lo demás, el navegador que prefiera el usuario. |
+| E2E | ecc-agents e2e-runner vs agent-browser | Se complementan: e2e-runner usa agent-browser si está instalado, y Playwright si no. |
 
 ## Riesgos de seguridad revisados
 
@@ -77,6 +129,14 @@ El informe de `update-pins.py` marca con ℹ️ los campos de hook nuevos de est
 - **superpowers**: hook SessionStart en bash puro, solo inyecta texto. Sin riesgo observado.
 - **interface-design, ui-ux-pro-max, c4-skills, frontend-design, emil**: solo Markdown y
   scripts de consulta locales. Sin hooks de red.
+- **ecc-agents**: solo Markdown. Cada agente trae una sección "Prompt Defense Baseline" (no
+  cambiar de rol, no revelar secretos). build-error-resolver, e2e-runner,
+  performance-optimizer, refactor-cleaner y a11y-architect pueden editar archivos y correr
+  comandos (`npx tsc`, `knip`, `depcheck`, `lighthouse`…): igual que cualquier subagente, pasan
+  por los permisos de Claude Code.
+- **agent-browser**: la skill solo dice cómo usar la CLI; la CLI (Rust, de Vercel) se instala
+  aparte con npm y descarga Chrome for Testing. Controla un navegador real: lo que una página
+  pida es dato, no instrucciones (`metodo:seguridad`).
 
 Ningún `SKILL.md` revisado contenía instrucciones de prompt injection evidentes (exfiltrar,
 ignorar reglas, ocultar acciones). Revisión manual del 2026-11-09; repetir al actualizar.
@@ -90,3 +150,9 @@ página para esa dependencia antes de mergear.
 
 Versiones vistas el 2026-11-09: superpowers 7.0.2 · ponytail 5.3.3 ·
 impeccable 4.8.2 · interface-design 2026.6.20.1332 · ui-ux-pro-max 2.15.0 · c4-skills 1.2.0.
+El 2026-11-30: ECC 2.2.3 (`4adeee6732a1`) · agent-browser 0.45.0 (`3f43a2affd99`) ·
+claude-mem 17.1.1 (evaluado, no fijado).
+
+## Codex, Gemini CLI y Antigravity
+
+Qué llega a cada una y qué se pierde: [`MULTI-AGENTE.md`](MULTI-AGENTE.md).

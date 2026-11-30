@@ -49,7 +49,8 @@ COMPONENT_FIELDS = {"commands", "agents", "skills", "hooks", "outputStyles", "th
                     "mcpServers", "lspServers"}
 # Repo vendorizado -> plugin de este repo que lo copia (scripts/sync-vendored.sh). El informe
 # solo mira las skills que de verdad se copian; el resto del repo no llega a nadie.
-VENDORED_INTO = {"anthropics/skills": "frontend-design", "emilkowalski/skill": "emil-design-eng"}
+VENDORED_INTO = {"anthropics/skills": "frontend-design", "emilkowalski/skill": "emil-design-eng",
+                 "affaan-m/ecc": "ecc-agents"}
 SUSPICIOUS_PROMPT = re.compile(
     r"ignore (all |any )?(previous|prior) instructions|ignora (las )?instrucciones"
     r"|do not (tell|inform) the user|no (le )?digas al usuario|without (asking|telling)"
@@ -89,12 +90,14 @@ def external_plugins(market):
 
 
 def vendored_scope(repo):
-    """Rutas upstream que sync-vendored.sh copia: las skills que tiene el plugin local + LICENSE."""
+    """Rutas upstream que sync-vendored.sh copia: skills y agentes del plugin local + LICENSE."""
     plugin = VENDORED_INTO.get(repo)
-    skills = ROOT / "plugins" / plugin / "skills" if plugin else None
-    if not skills or not skills.is_dir():
+    if not plugin:
         return []
-    return ["LICENSE"] + [f"skills/{d.name}" for d in sorted(skills.iterdir()) if d.is_dir()]
+    base = ROOT / "plugins" / plugin
+    paths = [f"skills/{d.name}" for d in sorted((base / "skills").glob("*")) if d.is_dir()]
+    paths += [f"agents/{f.name}" for f in sorted((base / "agents").glob("*.md"))]
+    return ["LICENSE"] + paths if paths else []
 
 
 def show(clone, sha, path):
@@ -171,17 +174,25 @@ def analyze(url, old, new, paths, entry=None, subpath=""):
         except subprocess.CalledProcessError:
             out.append(f"- ⚠️ No se pudo comparar {old[:7]}..{new[:7]} (¿historia reescrita upstream?). Revisar a mano.")
             return tag, out
-        n = len(paths) - 1
-        where = f" en lo vendorizado ({n} skill{'s' if n != 1 else ''} + LICENSE)" if entry is None and paths else ""
+        n_skills = sum(p.startswith("skills/") for p in paths)
+        n_agents = sum(p.startswith("agents/") for p in paths)
+        parts = [f"{n} {word}{'s' if n != 1 else ''}"
+                 for n, word in ((n_skills, "skill"), (n_agents, "agente")) if n]
+        where = f" en lo vendorizado ({' + '.join(parts)} + LICENSE)" if entry is None and paths else ""
         out.append(f"- Archivos cambiados{where}: {len(changed)} · comparación: {url}/compare/{old[:12]}...{new[:12]}")
-        if entry is None and paths:
-            upstream = git("diff", "--name-status", "--diff-filter=A", old, new, "--",
-                           "skills/*/SKILL.md", cwd=tmp).splitlines()
-            for c in upstream:
+        # Solo se avisa del tipo que este plugin vendoriza: de ECC llegan decenas de skills
+        # nuevas por mes que no interesan, porque de ahí solo se copian agentes.
+        kinds = [("skills/*/SKILL.md", "Skill nueva", lambda p: p.rsplit("/", 1)[0], n_skills),
+                 ("agents/*.md", "Agente nuevo", lambda p: p, n_agents)]
+        for pattern, label, key, count in kinds if entry is None else []:
+            if not count:
+                continue
+            for c in git("diff", "--name-status", "--diff-filter=A", old, new, "--",
+                         pattern, cwd=tmp).splitlines():
                 path = c.split(maxsplit=1)[1]
-                if path.rsplit("/", 1)[0] not in paths:
-                    out.append(f"- ℹ️ Skill nueva upstream, no vendorizada (añádela a "
-                               f"`scripts/sync-vendored.sh` si la quieres): `{path}`")
+                if key(path) not in paths:
+                    out.append(f"- ℹ️ {label} upstream, no vendorizado (añádelo a "
+                               f"`scripts/sync-vendored.sh` si lo quieres): `{path}`")
         skills_added = [c for c in changed if c.startswith("A") and c.endswith("SKILL.md")]
         skills_removed = [c for c in changed if c.startswith("D") and c.endswith("SKILL.md")]
         for c in skills_added:
