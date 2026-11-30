@@ -1,21 +1,25 @@
 ---
 name: init
 description: >
-  Inicializa un proyecto con la estructura del stack: CLAUDE.md, carpeta docs/ (índice,
+  Inicializa un proyecto con la estructura del stack: AGENTS.md (más CLAUDE.md y GEMINI.md
+  que lo importan, para Claude Code, Codex, Gemini CLI y Antigravity), carpeta docs/ (índice,
   arquitectura, bitácora, ADRs, plantilla de módulo), .gitignore básico y, si el usuario
   quiere, regla de lint contra imports cruzados entre módulos. Usar en proyectos nuevos o
-  al adoptar el stack en uno existente, cuando falte docs/ o CLAUDE.md, o cuando el usuario
+  al adoptar el stack en uno existente, cuando falte docs/ o AGENTS.md, al pasar un proyecto
+  que solo tiene CLAUDE.md a AGENTS.md, o cuando el usuario
   diga "/metodo:init", "inicializa el proyecto", "prepara el repo", "adopta el stack".
 ---
 
 # /metodo:init — preparar un proyecto
 
-Las plantillas están en `${CLAUDE_PLUGIN_ROOT}/templates/`. Este archivo está en
-`<plugin>/skills/init/SKILL.md`, así que `templates/` está dos niveles arriba.
+Las plantillas están en `templates/` del plugin: este archivo está en
+`<plugin>/skills/init/SKILL.md`, así que `templates/` está dos niveles arriba. En Claude Code
+también es `${CLAUDE_PLUGIN_ROOT}/templates/`.
 
 ## Pasos
 
-1. **Detectar estado.** ¿Hay `CLAUDE.md`? ¿Hay `docs/`? ¿Hay git? ¿Qué lenguaje/stack?
+1. **Detectar estado.** ¿Hay `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`? ¿Hay `docs/`? ¿Hay git?
+   ¿Qué lenguaje/stack?
    (buscar `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `app.json` de Expo,
    `*.csproj`…). No sobrescribir nada existente sin preguntar.
 
@@ -30,10 +34,15 @@ Las plantillas están en `${CLAUDE_PLUGIN_ROOT}/templates/`. Este archivo está 
    - ¿Instalar c4-skills para este proyecto? (recomendar sí si es para cliente/entregable).
    - ¿Maneja datos personales o exige algún marco (ISO 27001, RGPD, LFPDPPP)? Va a
      `docs/seguridad.md` → Cumplimiento.
+   - ¿Con qué herramientas se va a trabajar? Claude Code / Codex / Gemini CLI / Antigravity
+     (varias). Decide si se crea `GEMINI.md`; `AGENTS.md` y `CLAUDE.md` se crean siempre.
 
 3. **Copiar y rellenar plantillas**:
-   - `templates/CLAUDE.md` → `./CLAUDE.md` (si ya existe, proponer **añadir** la sección
-     "Método de trabajo" al final, no reemplazar).
+   - `templates/AGENTS.md` → `./AGENTS.md`: las instrucciones del proyecto, comunes a todas
+     las herramientas. Si ya existe, proponer **añadir** la sección "Método de trabajo".
+   - `templates/CLAUDE.md` → `./CLAUDE.md`: importa `AGENTS.md` y añade lo propio de Claude
+     Code. Si ya existe un `CLAUDE.md` con instrucciones, ver "Migrar CLAUDE.md" abajo.
+   - `templates/GEMINI.md` → `./GEMINI.md`, solo si se usa Gemini CLI o Antigravity.
    - `templates/docs/README.md` → `docs/README.md`
    - `templates/docs/arquitectura.md` → `docs/arquitectura.md`
    - `templates/docs/BITACORA.md` → `docs/BITACORA.md` con la primera entrada: la
@@ -65,9 +74,23 @@ Las plantillas están en `${CLAUDE_PLUGIN_ROOT}/templates/`. Este archivo está 
    salvo que el usuario lo pida.
 
 7. **Cerrar**: mostrar árbol resultante, recordar los próximos pasos:
+   - Si se usa Codex, Gemini CLI o Antigravity: `bash scripts/install-agents.sh <herramienta>`
+     desde una copia de dev-stack (ver `docs/MULTI-AGENTE.md` de dev-stack).
    - `/plugin install c4-skills@dev-stack` si dijo que sí.
    - Primera sesión de trabajo: `metodo` Fase 1.
    - Commit: `chore(docs): inicializar estructura del stack`.
+
+## Migrar CLAUDE.md a AGENTS.md
+
+Para proyectos que se iniciaron cuando todo vivía en `CLAUDE.md`:
+
+1. Mostrar al usuario qué se va a mover y pedir confirmación.
+2. Pasar a `AGENTS.md` todo lo que no es exclusivo de Claude Code (lee esto primero, método,
+   stack técnico, UI, reglas del proyecto). Lo exclusivo (hooks, `/security-review`, permisos,
+   nombres `metodo:<agente>`) se queda en `CLAUDE.md`.
+3. Dejar `CLAUDE.md` con `@AGENTS.md` en la primera línea y lo exclusivo debajo.
+4. Crear `GEMINI.md` desde la plantilla si se usa Gemini CLI o Antigravity.
+5. Entrada en `docs/BITACORA.md`: "instrucciones movidas a AGENTS.md" con `[quién]`.
 
 ## Qué no hace
 

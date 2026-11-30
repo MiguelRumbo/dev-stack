@@ -38,16 +38,19 @@ Reglas en **todos** los modos:
 
 ### Cómo se elige y dónde se guarda
 
-1. **Leer** `CLAUDE.md` del proyecto: línea `- **Comentarios en código:** <modo>`.
+1. **Leer** `AGENTS.md` del proyecto (o `CLAUDE.md` en proyectos anteriores): línea
+   `- **Comentarios en código:** <modo>`.
 2. Si no está, **preguntar una sola vez** antes de escribir el primer código del proyecto (con
    AskUserQuestion si está disponible). Recomendar según lo que ya hay: si el código existente
    tiene docstrings, `completos`; si no hay comentarios, `sin-comentarios`; si no hay código,
    `minimos`.
-3. **Guardar** la respuesta en `CLAUDE.md` (sección "Método de trabajo"), que es la memoria
-   versionada del proyecto y la ve todo el equipo. Si el usuario no quiere tocar `CLAUDE.md`,
-   guardarla en la memoria de Claude para ese proyecto y decírselo.
+3. **Guardar** la respuesta en `AGENTS.md` (sección "Método de trabajo"), que es la memoria
+   versionada del proyecto y la leen todas las herramientas (Claude Code, Codex, Gemini CLI,
+   Antigravity) y todo el equipo. Si el proyecto aún no tiene `AGENTS.md`, va en `CLAUDE.md`.
+   Si el usuario no quiere tocar esos archivos, guardarla en la memoria de la herramienta para
+   ese proyecto y decírselo.
 4. Anotar la decisión en `docs/BITACORA.md` con `[quién]`.
-5. Cambiar de modo después es una decisión nueva: se actualiza `CLAUDE.md` y se anota en la
+5. Cambiar de modo después es una decisión nueva: se actualiza `AGENTS.md` y se anota en la
    bitácora. No se reescriben comentarios de código existente salvo que el usuario lo pida.
 
 ## Estructura de `docs/`

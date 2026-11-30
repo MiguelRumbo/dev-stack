@@ -65,7 +65,7 @@ archivos de IDE. `.gitignore` se configura en `/metodo:init`.
 ## Ramas
 
 - `main`: siempre desplegable. Nadie hace commit directo salvo `docs(bitacora)` y `chore`
-  triviales, y solo si el usuario lo permite en `CLAUDE.md`.
+  triviales, y solo si el usuario lo permite en `AGENTS.md` (o `CLAUDE.md`).
 - Rama por tema: `<tipo>/<modulo>-<tema-corto>`, por ejemplo `feat/pagos-stripe`,
   `fix/auth-refresh-token`.
 - Una rama = un plan de `docs/planes/`. Si el plan cambia de alcance, se cierra la rama y se
