@@ -1,5 +1,13 @@
 name: Actualizar versiones fijadas
 
+# Dos jobs con privilegios separados:
+#   analizar  lee contenido de terceros con un token de solo lectura y sin credenciales en el
+#             checkout: busca versiones, copia lo vendorizado, corre el CI completo y los
+#             chequeos de seguridad, y entrega el cambio como datos (pins + hash del árbol).
+#   publicar  no analiza nada: reconstruye el mismo cambio, comprueba que el árbol es idéntico
+#             al analizado, abre el PR, publica el estado "seguridad" y pide revisión a
+#             Copilot. El PR nunca se mergea solo: decide una persona.
+
 on:
   schedule:
     - cron: "0 7 1 * *"
@@ -9,24 +17,44 @@ on:
         description: "Actualizar solo esta dependencia (nombre de plugin o repo). Vacío = todas."
         required: false
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
+
+concurrency:
+  group: update-pins
+  cancel-in-progress: false
 
 jobs:
-  update:
+  analizar:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+      ci: ${{ steps.ci.outputs.result }}
+      seguridad: ${{ steps.veredicto.outputs.seguridad }}
+      motivo: ${{ steps.veredicto.outputs.motivo }}
+      estado: ${{ steps.veredicto.outputs.estado }}
+      descripcion: ${{ steps.veredicto.outputs.descripcion }}
+      fuera: ${{ steps.rutas.outputs.fuera }}
+      pins: ${{ steps.empaquetar.outputs.pins }}
+      arbol: ${{ steps.empaquetar.outputs.arbol }}
+      informe: ${{ steps.empaquetar.outputs.informe }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+
+      - name: Herramientas de seguridad (versiones verificadas)
+        run: bash scripts/instalar-herramientas-seguridad.sh
 
       - name: Buscar versiones nuevas
         env:
           ONLY: ${{ inputs.only }}
         run: |
-          args=(--apply --report "$RUNNER_TEMP/report.md")
+          args=(--apply --report "$RUNNER_TEMP/report.md" --seguridad "$RUNNER_TEMP/seguridad.json")
           [ -n "${ONLY:-}" ] && args+=(--only "$ONLY")
           python3 scripts/update-pins.py "${args[@]}"
           bash scripts/sync-vendored.sh
@@ -34,45 +62,126 @@ jobs:
       - name: ¿Hay cambios?
         id: diff
         run: |
-          if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$(git status --porcelain)" ]; then echo "changed=true"; else echo "changed=false"; fi >> "$GITHUB_OUTPUT"
 
-      - name: Validar con la versión nueva
+      - name: Solo cambian las rutas de una actualización
+        id: rutas
+        if: steps.diff.outputs.changed == 'true'
+        run: bash scripts/checks/rutas-actualizacion.sh >> "$GITHUB_OUTPUT"
+
+      - name: CI completo y seguridad con la versión nueva
         id: ci
         if: steps.diff.outputs.changed == 'true'
         run: |
           set +e
-          bash scripts/ci.sh --claude > "$RUNNER_TEMP/ci.log" 2>&1
+          bash scripts/ci.sh --claude --red > "$RUNNER_TEMP/ci.log" 2>&1
           code=$?
           cat "$RUNNER_TEMP/ci.log"
-          if [ "$code" = 0 ]; then echo "result=verde" >> "$GITHUB_OUTPUT"; else echo "result=rojo" >> "$GITHUB_OUTPUT"; fi
+          if [ "$code" = 0 ]; then echo "result=verde"; else echo "result=rojo"; fi >> "$GITHUB_OUTPUT"
 
-      - name: Abrir PR
+      - name: Veredicto de seguridad
+        id: veredicto
         if: steps.diff.outputs.changed == 'true'
         env:
+          RUTAS_OK: ${{ steps.rutas.outputs.ok }}
+          CI: ${{ steps.ci.outputs.result }}
+        run: |
+          rutas=ok; [ "$RUTAS_OK" = "true" ] || rutas=fuera
+          python3 scripts/checks/veredicto.py "$RUNNER_TEMP/seguridad.json" --rutas "$rutas" --ci "$CI" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Empaquetar el cambio como datos
+        id: empaquetar
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git add -A
+          {
+            echo "arbol=$(git write-tree)"
+            echo "pins=$(git diff --cached -- .claude-plugin/marketplace.json scripts/vendored.lock docs/PINS.md | gzip -9 | base64 -w0)"
+            echo "informe=$(gzip -9 < "$RUNNER_TEMP/report.md" | base64 -w0)"
+          } >> "$GITHUB_OUTPUT"
+
+  publicar:
+    needs: analizar
+    if: needs.analizar.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # empujar la rama del PR
+      pull-requests: write  # abrir el PR y pedir revisión
+      statuses: write       # estado "seguridad" del commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # el push usa GH_TOKEN vía gh auth setup-git
+
+      - name: Reconstruir el cambio analizado
+        env:
+          PINS: ${{ needs.analizar.outputs.pins }}
+          ARBOL: ${{ needs.analizar.outputs.arbol }}
+        run: |
+          printf '%s' "$PINS" | base64 -d | gunzip | git apply --index
+          bash scripts/sync-vendored.sh
+          git add -A
+          ahora=$(git write-tree)
+          if [ "$ahora" != "$ARBOL" ]; then
+            echo "::error::El árbol reconstruido ($ahora) no es el que se analizó ($ARBOL). No se publica."
+            exit 1
+          fi
+          bash scripts/checks/rutas-actualizacion.sh | grep -qx 'ok=true'
+
+      - name: Abrir el PR
+        id: pr
+        env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ steps.ci.outputs.result }}
+          CI: ${{ needs.analizar.outputs.ci }}
+          SEGURIDAD: ${{ needs.analizar.outputs.seguridad }}
+          MOTIVO: ${{ needs.analizar.outputs.motivo }}
+          FUERA: ${{ needs.analizar.outputs.fuera }}
+          INFORME: ${{ needs.analizar.outputs.informe }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BASE: ${{ github.ref_name }}
         run: |
           branch="deps/update-pins-$(date +%Y%m%d-%H%M)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
           git switch -c "$branch"
-          git add -A
-          git commit -m "chore(deps): actualizar versiones fijadas" -m "Generado por update-pins.yml. CI: $RESULT."
+          git commit -q -m "chore(deps): actualizar versiones fijadas" -m "Generado por update-pins.yml. CI: $CI. Seguridad: $SEGURIDAD."
           git push -u origin "$branch"
-          {
-            echo "CI sobre la versión nueva: **$RESULT**"
-            echo
-            cat "$RUNNER_TEMP/report.md"
-            echo
-            echo "<details><summary>Salida del CI</summary>"
-            echo
-            echo '```'
-            tail -n 80 "$RUNNER_TEMP/ci.log"
-            echo '```'
-            echo "</details>"
-            echo
-            echo "Revisa las líneas ⚠️ y 🔎 antes de mergear. Este PR nunca se mergea solo."
-          } > "$RUNNER_TEMP/body.md"
+          printf '%s' "$INFORME" | base64 -d | gunzip > "$RUNNER_TEMP/report.md"
+          bash scripts/checks/cuerpo-pr.sh "$RUNNER_TEMP/report.md" > "$RUNNER_TEMP/body.md"
           title="chore(deps): actualizar versiones fijadas"
-          [ "$RESULT" = "rojo" ] && title="[CI rojo] $title"
-          gh pr create --title "$title" --body-file "$RUNNER_TEMP/body.md" --base "${GITHUB_REF_NAME}" --head "$branch"
+          [ "$SEGURIDAD" = "rojo" ] && title="[seguridad: bloqueado] $title"
+          [ "$CI" = "rojo" ] && title="[CI rojo] $title"
+          draft=()
+          if [ "$SEGURIDAD" = "rojo" ] || [ "$CI" = "rojo" ]; then draft=(--draft); fi
+          url=$(gh pr create "${draft[@]}" --title "$title" --body-file "$RUNNER_TEMP/body.md" --base "$BASE" --head "$branch")
+          { echo "url=$url"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+
+      - name: Estado "seguridad" del commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.pr.outputs.sha }}
+          ESTADO: ${{ needs.analizar.outputs.estado }}
+          DESCRIPCION: ${{ needs.analizar.outputs.descripcion }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$REPO/statuses/$SHA" -f state="$ESTADO" -f context=seguridad \
+            -f description="$DESCRIPCION" -f target_url="$RUN_URL" > /dev/null
+
+      - name: Pedir revisión a Copilot (opinión, no aprobación)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COPILOT_TOKEN: ${{ secrets.COPILOT_REVIEW_TOKEN }}
+          REPO: ${{ github.repository }}
+          URL: ${{ steps.pr.outputs.url }}
+        run: |
+          n="${URL##*/}"
+          if [ -n "${COPILOT_TOKEN:-}" ] && GH_TOKEN="$COPILOT_TOKEN" gh api -X POST \
+              -H "X-GitHub-Api-Version: 2026-03-10" "repos/$REPO/pulls/$n/copilot-code-review" > /dev/null; then
+            echo "Revisión de Copilot pedida con COPILOT_REVIEW_TOKEN."
+          elif gh pr edit "$URL" --add-reviewer @copilot > /dev/null 2>&1; then
+            echo "Revisión de Copilot pedida."
+          else
+            echo "::notice::No se pudo pedir la revisión de Copilot. Actívala con la regla 'Automatically request Copilot code review' o el secreto COPILOT_REVIEW_TOKEN (ver docs/SEGURIDAD.md)."
+          fi

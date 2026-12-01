@@ -1,6 +1,6 @@
 {
   "name": "metodo",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Orquestación del stack dev-stack: metodología por fases, reparto entre subagentes con presupuesto de uso del plan, arquitectura modular por contratos, patrones, documentación en docs/ con bitácora por niveles y lecciones aprendidas, git y seguridad (OWASP, ISO 27001, IA).",
   "author": {
     "name": "Miguel Rumbo"

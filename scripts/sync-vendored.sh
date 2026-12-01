@@ -49,4 +49,8 @@ for p in frontend-design emil-design-eng ecc-agents; do
   "$py" "$root/scripts/bump-version.py" "$p" --if-changed
 done
 
+# Manifiesto de hashes (archivo local ← repo:ruta upstream). El CI comprueba que las copias no
+# se toquen a mano y, con red, que sean idénticas al original en el sha fijado.
+"$py" "$root/scripts/checks/vendored_hashes.py" --escribir
+
 echo "Sincronizado. Corre bash scripts/ci.sh y revisa el diff antes de commitear."

@@ -1,0 +1,18 @@
+# Hallazgos de scripts/checks/injection_scan.py revisados a mano y aceptados.
+# Formato: <ruta> <regla> <huella>   # motivo, fecha y quién
+# La huella es de la línea (espacios normalizados): si upstream cambia esa línea, el hallazgo
+# vuelve a aparecer y hay que revisarlo otra vez. Nunca se acepta una regla entera.
+
+# emil-design-eng: citan la frase de inyección para enseñar a rechazarla (regla defensiva).
+plugins/emil-design-eng/skills/choreograph/SKILL.md inyeccion-directa 2e300be450c7  # revisado 2026-12-01
+plugins/emil-design-eng/skills/improve-animations/SKILL.md inyeccion-directa 7f8ec20b24cc  # revisado 2026-12-01
+# emil-design-eng: U+200B delante de ``` para mostrar un bloque de código dentro de otro. Solo
+# en PLAN-TEMPLATE.md, sin texto escondido.
+plugins/emil-design-eng/skills/improve-animations/PLAN-TEMPLATE.md unicode-invisible d0debbb708e2  # revisado 2026-12-01
+plugins/emil-design-eng/skills/improve-animations/PLAN-TEMPLATE.md unicode-invisible 4919caa706dd  # revisado 2026-12-01
+
+# metodo: la referencia de seguridad con IA describe estas señales como ejemplos.
+plugins/metodo/skills/seguridad/references/ia.md revisor-ia 404857a95a85  # ejemplo, 2026-12-01
+plugins/metodo/skills/seguridad/references/ia.md inyeccion-directa f93b3219926e  # ejemplo, 2026-12-01
+plugins/metodo/skills/seguridad/references/ia.md exfiltracion a4ffe134a6b9  # ejemplo, 2026-12-01
+plugins/metodo/skills/seguridad/references/ia.md exfiltracion c5e3d95d4030  # ejemplo, 2026-12-01

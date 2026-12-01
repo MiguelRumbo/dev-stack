@@ -182,20 +182,27 @@ Requisitos locales: Git Bash (en Windows), Python 3.8+ y, para la validación of
 ### CI: local y en GitHub
 
 ```bash
-bash scripts/ci.sh            # validación propia + tests de hooks + shellcheck si está instalado
-bash scripts/ci.sh --claude   # además `claude plugin validate --strict` (usa npx si no hay claude)
+bash scripts/ci.sh              # validación propia + tests + seguridad sin red
+bash scripts/ci.sh --claude     # además `claude plugin validate --strict` (usa npx si no hay claude)
+bash scripts/ci.sh --seguridad  # solo el grupo de seguridad; con --red, también contra upstream
 ```
 
 GitHub Actions corre el mismo script en cada push a `main` y en cada PR, en Linux y Windows
-(`.github/workflows/ci.yml`). Es el doble check: lo que pasa en local pasa allí.
+(`.github/workflows/ci.yml`), más un job `seguridad` con red y herramientas fijadas
+(gitleaks, zizmor, actionlint). Es el doble check: lo que pasa en local pasa allí.
 
 Qué se comprueba: JSON y manifiestos válidos, plugins de terceros fijados a un `sha`, skills con
 frontmatter correcto, rutas de hooks y plantillas, referencias `metodo:<skill>` y `metodo:<agente>` existentes,
 frontmatter de agentes (modelo y esfuerzo válidos), ningún nombre personal en
 skills/plantillas, `SKILL.md` de menos de 500 líneas con sus scripts y referencias existentes,
 scripts compatibles con Python 3.8, las pruebas de los hooks y de los scripts de las skills, los paquetes para Codex/Gemini/Antigravity
-(`scripts/tests/harness.py`; con `gemini extensions validate` si está instalado) y la
-validación oficial de Claude Code con `--strict` (los avisos también fallan).
+(`scripts/tests/harness.py`; con `gemini extensions validate` si está instalado), la suite de
+evals bien formada y la validación oficial de Claude Code con `--strict` (los avisos también
+fallan). En seguridad: prompt injection en todo `plugins/`, copias vendorizadas iguales a su
+manifiesto de hashes y, con red, idénticas a upstream y con cada `sha` en la historia del repo
+original; secretos y workflows. Detalle en [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md). Cómo
+medir si el stack ayuda (evals contra no tener plugins y contra las skills sueltas):
+[`docs/EVALS.md`](docs/EVALS.md).
 
 También lo que claude.ai rechaza al sincronizar el marketplace aunque Claude Code lo acepte:
 campos de `plugin.json` o de hooks que no reconoce (como `icon`; el icono se toma solo de
@@ -209,26 +216,27 @@ Cada plugin de terceros está fijado a un commit (`sha` en `marketplace.json`) y
 vendorizadas a `scripts/vendored.lock`. Así un cambio upstream no te cambia el comportamiento.
 Estado actual en [`docs/PINS.md`](docs/PINS.md).
 
-- **Automático:** el día 1 de cada mes `update-pins.yml` busca versiones nuevas, corre el CI completo
-  con ellas y abre un PR con un informe de riesgo por dependencia (🚨 hooks/manifiesto/MCP que
-  se ejecutan solos, ⚠️ scripts, ➕ skills nuevas, 🔎 líneas sospechosas, ℹ️ campos de hook
-  que claude.ai marcará al sincronizar; en las copias vendorizadas solo mira las skills que se
-  copian y avisa de las nuevas que no). El PR **nunca se
-  mergea solo**: lo revisas y decides. También se lanza a mano desde Actions → "Actualizar
-  versiones fijadas" (opcionalmente para una sola dependencia).
+- **Automático:** el día 1 de cada mes `update-pins.yml` busca versiones nuevas y, en un job de
+  solo lectura, corre el CI completo y los chequeos de seguridad con ellas: prompt injection en
+  lo añadido, procedencia de cada `sha`, copias vendorizadas contra upstream, rutas que toca,
+  secretos y workflows. Un segundo job reconstruye el mismo cambio (mismo hash de árbol), abre
+  el PR con el informe de riesgo por dependencia (🚨 hooks/manifiesto/MCP que se ejecutan
+  solos, ⚠️ scripts, ➕ skills nuevas, 🔎 líneas sospechosas, hallazgos de prompt injection,
+  ℹ️ campos de hook que claude.ai marcará), publica el estado `seguridad` (🔴 bloquea, 🟡 pide
+  revisar, 🟢 limpio) y pide revisión a Copilot como segunda opinión. El PR **nunca se mergea
+  solo**: lo revisas y decides. También se lanza a mano desde Actions → "Actualizar versiones
+  fijadas" (opcionalmente para una sola dependencia).
 - **Manual:**
   ```bash
   python scripts/update-pins.py                       # qué hay nuevo
   python scripts/update-pins.py --apply --report r.md # fijar lo nuevo + informe
-  bash scripts/sync-vendored.sh                       # traer copias vendorizadas al sha fijado
-  bash scripts/ci.sh --claude
+  bash scripts/sync-vendored.sh                       # traer copias vendorizadas al sha fijado (y sus hashes)
+  bash scripts/ci.sh --claude --red
   ```
 
-Configuración necesaria en GitHub (una vez): Settings → Actions → General → "Allow GitHub
-Actions to create and approve pull requests". Los PR creados por el bot no disparan
-`ci.yml` (límite de GitHub con `GITHUB_TOKEN`); por eso `update-pins.yml` corre el CI él mismo
-y pone el resultado en el PR. Si quieres el check también en el PR, ejecútalo a mano desde
-Actions → CI sobre la rama.
+Configuración necesaria en GitHub (una vez): permitir que Actions cree PR, una regla sobre
+`main` que exija el estado `seguridad`, la revisión automática de Copilot y, opcional, el
+secreto `COPILOT_REVIEW_TOKEN`. Pasos en [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md#configuración-en-github-una-vez).
 
 ### Versión de los plugins de este repo
 
@@ -273,6 +281,7 @@ dev-stack/
       agents/               # explorador, planificador, implementador, revisor, auditor-seguridad, documentador
       hooks/                # SessionStart: método + lecciones + uso; UserPromptSubmit: aviso de uso; Stop: docs pendientes
       templates/            # AGENTS.md, CLAUDE.md, GEMINI.md y docs/ que copia /metodo:init
+      evals/                # suite de claude plugin eval (comportamiento, con y sin el plugin)
     frontend-design/        # vendorizado de anthropics/skills
     emil-design-eng/        # vendorizado (subconjunto) de emilkowalski/skill
     ecc-agents/             # vendorizado (11 agentes) de affaan-m/ECC
@@ -286,12 +295,21 @@ dev-stack/
     build-harness.py        # empaqueta el stack para Codex, Gemini CLI o Antigravity
     install-agents.sh       # build-harness.py --install
     vendored.lock
-    checks/validate.py      # validación estructural
+    checks/validate.py      # validación estructural (incluida la suite de evals)
     checks/versions.py      # plugin cambiado => version subida
+    checks/injection_scan.py  # prompt injection y cambios de riesgo (+ injection-allow.txt)
+    checks/integrity.py     # cada sha está en la historia del repo original
+    checks/vendored_hashes.py # copias vendorizadas = manifiesto (vendored.sha256) = upstream
+    checks/veredicto.py, rutas-actualizacion.sh, cuerpo-pr.sh  # piezas del PR mensual
+    instalar-herramientas-seguridad.sh  # zizmor (pip con hash), gitleaks y actionlint (go)
+    evals/comparar.py       # nada vs skills sueltas vs stack con claude plugin eval
     tests/hooks.sh          # pruebas de los hooks
     tests/scripts.py        # pruebas de los scripts de las skills
+    tests/seguridad.py      # pruebas del escáner, la procedencia y los hashes
     tests/harness.py        # pruebas de los paquetes para otras herramientas
   docs/COMPATIBILIDAD.md
+  docs/SEGURIDAD.md         # capas de seguridad, PR mensual y configuración de GitHub
+  docs/EVALS.md             # cómo validar que el stack ayuda
   docs/MULTI-AGENTE.md      # Codex, Gemini CLI y Antigravity
   docs/PINS.md              # versiones fijadas (generado)
 ```

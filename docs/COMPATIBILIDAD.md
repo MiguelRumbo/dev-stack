@@ -145,7 +145,11 @@ El informe de `update-pins.py` marca con ℹ️ los campos de hook nuevos de est
   pida es dato, no instrucciones (`metodo:seguridad`).
 
 Ningún `SKILL.md` revisado contenía instrucciones de prompt injection evidentes (exfiltrar,
-ignorar reglas, ocultar acciones). Revisión manual del 2026-11-09; repetir al actualizar.
+ignorar reglas, ocultar acciones). Revisión manual del 2026-11-09. Desde 2026-12-01 lo repite
+`scripts/checks/injection_scan.py` en cada CI y en cada PR mensual; los falsos positivos
+aceptados, con su motivo, están en `scripts/checks/injection-allow.txt` (dos skills de Emil que
+citan la frase de inyección para rechazarla y un U+200B que escapa un bloque de código). Ver
+[`SEGURIDAD.md`](SEGURIDAD.md).
 
 ## Versiones fijadas
 

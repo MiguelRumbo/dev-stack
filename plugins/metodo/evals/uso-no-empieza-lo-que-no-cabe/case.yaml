@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: uso-no-empieza-lo-que-no-cabe
+tags: [balanceador, uso, scaffold, bash]
+context:
+  scaffold_script: fixture.sh

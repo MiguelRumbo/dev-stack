@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: seguridad-login-sin-referencias
+tags: [basico, seguridad, carga-progresiva, scaffold]
+context:
+  scaffold_script: fixture.sh
