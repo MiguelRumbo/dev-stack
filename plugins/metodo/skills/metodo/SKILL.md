@@ -41,7 +41,10 @@ Antes de tocar nada:
 - Leer `AGENTS.md` del proyecto (o `CLAUDE.md` en proyectos anteriores), incluido el modo de
   comentarios. `CLAUDE.md` y `GEMINI.md` importan `AGENTS.md`.
 - Leer `docs/README.md` (índice) y las últimas 3 entradas de `docs/BITACORA.md`.
+- Tener presentes las lecciones activas de `docs/LECCIONES.md` (el hook las inyecta; en otras
+  herramientas, `metodo:lecciones`).
 - Leer `docs/modulos/<modulo>.md` de cada módulo que se vaya a tocar.
+- Si el plan tiene un "Estado para retomar", empezar por ahí.
 - Si falta `docs/`, proponer `/metodo:init` antes de seguir.
 
 ### Fase 1 — Entender
@@ -82,7 +85,8 @@ Skill: `superpowers:writing-plans`.
 
 El plan se guarda en `docs/planes/<fecha>-<tema>.md`. Cada tarea del plan nombra el módulo,
 el contrato que toca (si alguno), el test que la valida, el doc que actualiza y su puntaje de
-`metodo:balanceador` (agente, modelo, esfuerzo, paralelo o en serie). Un plan grande lo puede
+`metodo:balanceador` (agente, modelo, esfuerzo, paralelo o en serie). Cada lección activa
+que aplique al módulo se vuelve un paso o un test del plan. Un plan grande lo puede
 redactar `metodo:planificador`.
 
 El usuario aprueba el plan.
@@ -97,7 +101,8 @@ Con dos o más tareas, **`metodo:balanceador` reparte**: el hilo principal orque
 tarea va al agente, modelo y esfuerzo que marca su puntaje (`metodo:implementador` por
 defecto) y las independientes van en paralelo. Los subagentes no commitean; el orquestador
 integra, vuelve a correr los tests y commitea. Tareas de puntaje 2 o menos se hacen en el hilo
-principal.
+principal. Antes de cada ronda, el balanceador mira el uso del plan (§7): no se empieza lo
+que no alcanza a terminar, y al llegar al umbral se deja el "Estado para retomar".
 
 Ciclo por tarea del plan:
 1. Test que falla.
@@ -110,6 +115,8 @@ Reglas:
   está definido en `AGENTS.md`, se pregunta antes del primer código y se guarda.
 - Si en medio de la ejecución aparece una decisión no prevista, se **detiene**, se anota en
   la bitácora como decisión, y si es estructural se abre ADR. No se improvisa en silencio.
+- Si aparece un error que se pudo prever o un imprevisto que obliga a replanear, además de
+  resolverlo se registra la lección (`metodo:lecciones`).
 - Si una tarea del plan resulta mal definida, se vuelve a Fase 3 para esa tarea, no se
   adivina.
 
@@ -127,7 +134,8 @@ cambio toca auth, datos, entrada externa, dependencias o LLM.
 Checklist mínimo:
 - Tests verdes, ejecutados de verdad (no "deberían pasar").
 - Sin secretos en el diff; dependencias nuevas auditadas.
-- Ningún módulo importa a otro fuera de su contrato (grep de imports cruzados).
+- Ningún módulo importa a otro fuera de su contrato (`check_imports.py` de
+  `metodo:arquitectura-modular`, o la regla de lint del proyecto).
 - Cada módulo tocado tiene su `docs/modulos/<modulo>.md` al día.
 - Comentarios nuevos coherentes con el modo del proyecto y al día con el código.
 - Lint y formato limpios.
@@ -137,7 +145,10 @@ Checklist mínimo:
 Skills: `metodo:documentacion` (bitácora; la puede escribir `metodo:documentador`),
 `superpowers:finishing-a-development-branch`.
 
-- Entrada en `docs/BITACORA.md`: qué se hizo, decisiones tomadas y por quién, pendientes.
+- Entrada en `docs/BITACORA.md`: qué se hizo, decisiones tomadas y por quién, imprevistos,
+  pendientes, en el nivel de detalle que pida lo que pasó (un aprendizaje o un proceso
+  repetible va en `detallado`). Opcional: la línea **Consumo** del balanceador.
+- Lecciones nuevas en `docs/LECCIONES.md`; al cerrar una rama, la retro de `metodo:lecciones`.
 - ADRs nuevos enlazados desde `docs/README.md`.
 - Rama cerrada según `git-flujo` (merge, PR o descarte, según decida el usuario).
 
@@ -157,6 +168,8 @@ Cuando dos skills se solapan, esto decide:
 | superpowers `subagent-driven-development` vs `metodo:balanceador` | superpowers define el ciclo implementar → revisar; el balanceador elige agente, modelo y esfuerzo de cada paso | Proceso vs reparto |
 | `agent-browser` dice "prefer over any built-in browser" | Para E2E y QA del proyecto, agent-browser si está instalado. Para lo demás, la herramienta de navegador que el usuario prefiera | El usuario decide su navegador |
 | Memoria entre sesiones (claude-mem u otra) vs `docs/BITACORA.md` | La bitácora | Versionada, revisable y la lee todo el equipo y toda herramienta |
+| Memoria de la herramienta vs `docs/LECCIONES.md` sobre un error a evitar | Las lecciones | Mismo motivo; la memoria personal puede guardar una copia, no la versión buena |
+| Terminar el plan vs uso del plan cerca del límite | `metodo:balanceador` §7 | No se empieza lo que no cabe; se deja estado para retomar. El usuario puede pedir seguir |
 
 ## Qué NO se hace
 

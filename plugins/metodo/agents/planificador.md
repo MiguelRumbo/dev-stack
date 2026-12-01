@@ -34,6 +34,7 @@ que otros agentes puedan ejecutar sin adivinar.
 - Doc que actualiza (`docs/modulos/<modulo>.md`, ADR, `docs/seguridad.md`).
 - Puntaje `A/R/I/C/V = total`, tier y agente sugerido, según `metodo:balanceador`.
 - Dependencias: qué tareas deben terminar antes.
+- Lecciones de `docs/LECCIONES.md` que aplican, convertidas en paso o test.
 
 ## Salida
 

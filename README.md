@@ -60,15 +60,41 @@ Para que un proyecto registre el marketplace solo, en `.claude/settings.json` de
 
 Crea `AGENTS.md` (las instrucciones del proyecto, que leen Claude Code, Codex, Gemini CLI y
 Antigravity), `CLAUDE.md` y `GEMINI.md` que lo importan, `docs/` (índice, arquitectura,
-bitácora, ADRs, plantilla de módulo, `seguridad.md`), `.gitignore` y, si eliges arquitectura
-modular, la regla de lint contra imports cruzados. En un proyecto que solo tiene `CLAUDE.md`,
-lo migra a `AGENTS.md`. Después, cualquier tarea no trivial pasa por `metodo:metodo`.
+bitácora, lecciones, ADRs, plantilla de módulo, `seguridad.md`), `.metodo/uso.json` (umbrales
+de uso del plan), `.gitignore` y, si eliges arquitectura modular, la regla de lint contra
+imports cruzados. Las plantillas las copia un script que nunca sobrescribe. En un proyecto que
+solo tiene `CLAUDE.md`, lo migra a `AGENTS.md`. Después, cualquier tarea no trivial pasa por
+`metodo:metodo`.
+
+En Claude Code, una vez por máquina, el status line de `metodo` le da al balanceador el % de
+la ventana de 5 h y 7 días del plan. Te lo propone `/metodo:init`, o pídelo: "instala el status
+line de uso de metodo". Corre `skills/balanceador/scripts/uso_statusline.py --instalar`, que
+copia los scripts a `~/.claude/metodo/`, edita `~/.claude/settings.json` con respaldo y encadena
+el status line que ya tengas (`--desinstalar` lo deja como estaba). Al actualizar `metodo`,
+repítelo.
+
+## Cómo encaja
+
+```mermaid
+flowchart LR
+  subgraph F[Fases de metodo:metodo]
+    F1[1 Entender] --> F2[2 Diseñar] --> F3[3 Planear] --> F4[4 Ejecutar] --> F5[5 Verificar] --> F6[6 Cerrar]
+  end
+  F1 -.- B1[superpowers:brainstorming]
+  F2 -.- B2[arquitectura-modular · patrones · seguridad · diseño UI · c4-skills]
+  F3 -.- B3[writing-plans + puntaje del balanceador]
+  F4 -.- B4[balanceador: uso del plan → ronda → implementador → revisor]
+  F5 -.- B5[revisor · auditor-seguridad · ecc-agents · impeccable]
+  F6 -.- B6[documentacion: bitácora por nivel · lecciones · git-flujo]
+  B6 -->|lecciones activas| H[hook SessionStart]
+  H --> F1
+```
 
 ## Qué hace cada pieza
 
 | Plugin | Rol en el flujo | Fase |
 |---|---|---|
-| **metodo** (propio) | Árbitro. Fases, qué skill cuándo, arquitectura modular, patrones, docs, git, seguridad. `balanceador` + 6 agentes (explorador, planificador, implementador, revisor, auditor-seguridad, documentador) | Todas |
+| **metodo** (propio) | Árbitro. Fases, qué skill cuándo, arquitectura modular, patrones, docs, git, seguridad, lecciones aprendidas. `balanceador` (con presupuesto de uso) + 6 agentes (explorador, planificador, implementador, revisor, auditor-seguridad, documentador). Scripts para lo determinista: puntaje, uso y tokens, imports cruzados, scaffold, bitácora y lecciones | Todas |
 | **superpowers** | Brainstorm, plan, TDD, debugging, verificación, cierre de rama | 1–6 |
 | **ponytail** | Código mínimo que funciona; revisión de bloat; respuestas compactas | 4–5 |
 | **ui-ux-pro-max** | Propone estilos, paletas, fuentes, guías por stack | 2 |
@@ -97,6 +123,28 @@ Riesgo 3 (auth, pagos, datos personales, producción) sube a tier alto como mín
 independientes van en paralelo (3–4 a la vez); los subagentes no commitean. El equivalente
 en Codex, Gemini y Antigravity está en
 [`plugins/metodo/skills/balanceador/HERRAMIENTAS.md`](plugins/metodo/skills/balanceador/HERRAMIENTAS.md).
+
+**Uso del plan.** Antes de cada ronda, `uso.py estado` y `uso.py ronda` dicen el % usado de
+las ventanas del plan y si la ronda cabe antes del umbral. Niveles por defecto: `avisar` a 70 %
+(máximo 2 en paralelo), `cerrar` a 85 % (no se empieza nada nuevo; se deja "Estado para
+retomar" en el plan) y `detener` a 95 %, con 10 % de reserva. Todo se ajusta por proyecto en
+`.metodo/uso.json` y por cuenta en `~/.config/metodo/uso.json`. Un hook avisa a Claude cuando
+el nivel cambia. En Codex se leen sus `rate_limits`; en Gemini y Antigravity, que no exponen el
+%, se usa un presupuesto de tokens.
+
+**Tokens y caché.** `uso.py tokens` desglosa la sesión (sin caché, leídos de caché, escritos,
+salida; por modelo y por subagente) y calcula cuánto ayudó la caché como equivalente en tokens
+de entrada, con los multiplicadores de la API. Es una métrica para comparar, no un precio.
+
+### Bitácora y lecciones
+
+La bitácora tiene tres niveles (`breve`, `normal`, `detallado`); el proyecto fija el mínimo y
+una entrada sube a `detallado` cuando hubo aprendizaje, un proceso que se repetirá o un
+incidente: se escribe como una receta, con pasos, comandos, por qué y cómo repetirlo.
+`docs/LECCIONES.md` guarda los errores y los imprevistos con su causa, la regla que los evita
+y cómo detectarlos; el hook de inicio inyecta la regla de cada lección activa, y la retro de
+`metodo:lecciones` promueve las que se repiten a `AGENTS.md`, a un check automático o a una
+skill del stack.
 
 ### Evaluados y no incluidos
 
@@ -144,7 +192,8 @@ GitHub Actions corre el mismo script en cada push a `main` y en cada PR, en Linu
 Qué se comprueba: JSON y manifiestos válidos, plugins de terceros fijados a un `sha`, skills con
 frontmatter correcto, rutas de hooks y plantillas, referencias `metodo:<skill>` y `metodo:<agente>` existentes,
 frontmatter de agentes (modelo y esfuerzo válidos), ningún nombre personal en
-skills/plantillas, 18 pruebas de los hooks, los paquetes para Codex/Gemini/Antigravity
+skills/plantillas, `SKILL.md` de menos de 500 líneas con sus scripts y referencias existentes,
+scripts compatibles con Python 3.8, las pruebas de los hooks y de los scripts de las skills, los paquetes para Codex/Gemini/Antigravity
 (`scripts/tests/harness.py`; con `gemini extensions validate` si está instalado) y la
 validación oficial de Claude Code con `--strict` (los avisos también fallan).
 
@@ -218,9 +267,11 @@ dev-stack/
   .claude-plugin/marketplace.json
   plugins/
     metodo/                 # plugin propio
-      skills/{metodo,balanceador,arquitectura-modular,patrones-diseno,documentacion,git-flujo,seguridad,init}/
+      skills/{metodo,balanceador,arquitectura-modular,patrones-diseno,documentacion,git-flujo,seguridad,lecciones,init}/
+        */scripts/          # lo determinista: puntaje, uso, statusline, imports, scaffold, bitácora, lecciones
+        */references/       # lo de consulta, cargado solo cuando hace falta (ISO 27001, IA, plantillas)
       agents/               # explorador, planificador, implementador, revisor, auditor-seguridad, documentador
-      hooks/                # SessionStart: inyecta método + estado (texto en contexto.txt); Stop: avisa docs pendientes
+      hooks/                # SessionStart: método + lecciones + uso; UserPromptSubmit: aviso de uso; Stop: docs pendientes
       templates/            # AGENTS.md, CLAUDE.md, GEMINI.md y docs/ que copia /metodo:init
     frontend-design/        # vendorizado de anthropics/skills
     emil-design-eng/        # vendorizado (subconjunto) de emilkowalski/skill
@@ -238,6 +289,7 @@ dev-stack/
     checks/validate.py      # validación estructural
     checks/versions.py      # plugin cambiado => version subida
     tests/hooks.sh          # pruebas de los hooks
+    tests/scripts.py        # pruebas de los scripts de las skills
     tests/harness.py        # pruebas de los paquetes para otras herramientas
   docs/COMPATIBILIDAD.md
   docs/MULTI-AGENTE.md      # Codex, Gemini CLI y Antigravity

@@ -40,6 +40,8 @@ instrucciones del agente.
 | Archivo de instrucciones del proyecto | `CLAUDE.md` → importa `AGENTS.md` | `AGENTS.md` | `GEMINI.md` → importa `AGENTS.md` | `AGENTS.md` y `GEMINI.md` (suma ambos) |
 | Hooks de metodo (inicio de sesión, aviso de docs) | sí | no: el contexto llega por `AGENTS.md` | no: el contexto llega por el `GEMINI.md` de la extensión | no: el contexto llega por `rules/AGENTS.md` del plugin |
 | Revisión de seguridad integrada | `/security-review` | — (usa `metodo-auditor-seguridad`) | — | — |
+| Uso del plan y tokens (§7) | `scripts/uso.py estado --sesion <id>` (con el status line de metodo) | `scripts/uso.py estado --proveedor codex` | `scripts/uso.py estado --proveedor gemini` (sin % del plan) | manual: `presupuesto_tokens` |
+| Id de la sesión | `${CLAUDE_SESSION_ID}` en la skill | no hace falta: toma el rollout más reciente del proyecto | no hace falta | — |
 
 ## Configuración recomendada
 

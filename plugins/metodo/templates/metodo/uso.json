@@ -1,0 +1,7 @@
+{
+  "umbrales": {"avisar": 70, "cerrar": 85, "detener": 95},
+  "reserva_pct": 10,
+  "costo_estimado_pct": {"ligero": 1, "medio": 3, "alto": 6, "critico": 10},
+  "contexto": {"avisar": 70, "compactar": 85},
+  "presupuesto_tokens": {"sesion": null}
+}

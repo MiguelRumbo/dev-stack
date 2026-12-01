@@ -6,6 +6,7 @@
 
 - [Arquitectura](arquitectura.md) — módulos, kernel, diagramas
 - [Bitácora](BITACORA.md) — historial de trabajo y decisiones
+- [Lecciones](LECCIONES.md) — errores e imprevistos, y la regla que los evita
 - [Seguridad](seguridad.md) — datos, amenazas, controles, riesgos aceptados
 - [ADRs](adr/) — decisiones estructurales
 - [Planes](planes/) — planes de implementación por tema

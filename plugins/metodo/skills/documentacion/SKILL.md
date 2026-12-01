@@ -1,14 +1,13 @@
 ---
 name: documentacion
 description: >
-  Reglas de documentación del proyecto: carpeta docs/ con un .md por módulo o feature,
-  índice, ADRs, planes, la bitácora de trabajo (docs/BITACORA.md) donde se registra
-  todo lo hecho, cambiado y decidido, y el modo de comentarios en código del proyecto
-  (sin-comentarios, minimos o completos). Usar al terminar cualquier tarea, al crear o
-  cambiar un módulo, antes de escribir código si el modo de comentarios no está definido,
-  cuando el usuario diga "documenta", "bitácora", "anota esto", "registra la decisión",
-  "qué hicimos", "comentarios", "docstrings", o al final de cada sesión. Documentation
-  rules, code comments policy, module docs, work log, decision log.
+  Reglas de documentación del proyecto: docs/ con un .md por módulo, índice, ADRs, planes,
+  la bitácora (docs/BITACORA.md) con su nivel de detalle (breve, normal o detallado: un
+  aprendizaje o un proceso repetible se cuenta como receta) y el modo de comentarios en
+  código. Usar al terminar una tarea, al crear o cambiar un módulo, antes del primer código
+  si falta el modo de comentarios, al final de cada sesión, o cuando digan "documenta",
+  "bitácora", "anota esto", "registra la decisión", "qué hicimos", "comentarios",
+  "docstrings". Documentation rules, comments policy, module docs, work log.
 ---
 
 # Documentación
@@ -96,31 +95,36 @@ contrato sin tocar este archivo está incompleto.
 Bitácora cronológica. **Append-only**: no se editan entradas pasadas; si algo cambió, se
 agrega una entrada nueva que lo diga.
 
-Formato de entrada:
+### Nivel de detalle
 
-```markdown
-## 2026-11-09 — <tema corto de la sesión>
+Una persona usa su bitácora para relatar lo que hizo, a veces en una línea y a veces con todo
+el proceso. No es lo mismo "hoy hice un pastel" que "hoy aprendí esta receta" con
+ingredientes, pasos, tiempos y lo que salió mal. El proyecto fija el **mínimo** en
+`AGENTS.md` (`- **Detalle de bitácora:** breve | normal | detallado`; si falta, `normal`) y cada
+entrada sube cuando hace falta:
 
-**Contexto:** una línea sobre qué se quería lograr.
+| Nivel | Para qué | Qué lleva |
+|---|---|---|
+| `breve` | Rutina: cambios pequeños, sin decisiones nuevas | Hecho, decisiones con `[quién]`, pendientes |
+| `normal` | Una sesión de trabajo típica | Contexto, hecho, decisiones, descartado, imprevistos, pendientes, siguiente paso |
+| `detallado` | Aprendizaje, procesos repetibles, incidentes, decisiones difíciles | Lo de `normal` más punto de partida, **proceso paso a paso** con comandos y resultados, por qué así, verificación y cómo repetirlo |
 
-**Hecho:**
-- <módulo>: qué cambió (enlace a commit o rango si aplica)
-- …
+Sube a `detallado` aunque el proyecto diga `breve` cuando se **aprendió** algo nuevo, es un
+**proceso que alguien va a repetir** (setup, despliegue, migración, release), hubo un
+**incidente** o un bug que costó más de ~30 minutos, o se tomó una decisión con alternativas
+no obvias. La prueba: si en seis meses alguien tendría que volver a descubrirlo, va en
+detallado. En ningún nivel se omiten las decisiones con `[quién]` ni los pendientes.
 
-**Decisiones:**
-- [usuario] Usar PostgreSQL en vez de SQLite para producción. → ADR 0003
-- [Claude] Strategy para tarifas de envío; había tres transportistas. → docs/modulos/envios.md
-- [usuario] Posponer módulo de facturación a la siguiente iteración.
+Plantillas: [references/plantillas-bitacora.md](references/plantillas-bitacora.md). Para
+añadir el esqueleto al final de la bitácora con la fecha de hoy:
+`python3 "${CLAUDE_SKILL_DIR}/scripts/entrada.py" --tema "<tema>" [--nivel detallado]`.
 
-**Descartado:**
-- Caché en memoria para catálogo: la API ya responde en 40 ms.
+**Imprevistos y lecciones.** Toda entrada `normal` o `detallada` lleva **Imprevistos** (o
+"—"). Si un imprevisto o un error se pudo prever y deja una regla, se registra en
+`docs/LECCIONES.md` con `metodo:lecciones` y la entrada enlaza `L-000N`.
 
-**Pendientes:**
-- [ ] Añadir test de contrato a `notificaciones`
-- [ ] Revisar límite de reintentos en `pagos` (riesgo: cobros duplicados)
-
-**Siguiente paso sugerido:** …
-```
+**Consumo** (opcional): la línea de `metodo:balanceador` §7 (`uso.py linea`) con tokens,
+caché y % del plan de la sesión. Sirve para comparar repartos con el tiempo.
 
 Reglas:
 - Toda decisión lleva quién la tomó entre corchetes: el nombre de la persona o `[Claude]`.
@@ -131,9 +135,10 @@ Reglas:
   entrada por tema.
 - Se escribe al **cerrar** (Fase 6 de `metodo`), pero las decisiones se van anotando en
   cuanto ocurren, aunque la entrada se complete al final.
-- Al inicio de sesión se leen las últimas 3 entradas. Si la bitácora supera ~2000 líneas, se
-  archiva en `docs/bitacora/2026-Q4.md` y `BITACORA.md` queda con un índice + las últimas
-  entradas.
+- Al inicio de sesión se leen las últimas 3 entradas. Si la bitácora supera ~2000 líneas,
+  `python3 "${CLAUDE_SKILL_DIR}/scripts/archivar_bitacora.py"` muestra qué movería a
+  `docs/bitacora/<año>-Q<n>.md` (por trimestre, sin editar ninguna entrada) y con `--aplicar`
+  lo hace; `BITACORA.md` queda con su cabecera, las últimas entradas y el índice.
 
 ## ADRs (`docs/adr/`)
 
@@ -162,13 +167,15 @@ patrón que cruza módulos, cualquier cosa que cueste más de un día deshacer.
 - Al crear un módulo: su `.md`, línea en `README.md`, entrada en bitácora.
 - Al cambiar un contrato: `.md` del módulo, ADR, bitácora.
 - Al tomar cualquier decisión en Fase 4 que no estaba en el plan: bitácora inmediatamente.
-- Al cerrar sesión: entrada de bitácora completa.
+- Al cerrar sesión: entrada de bitácora completa, en el nivel que pida lo que pasó.
 - Al descartar una opción que el usuario propuso: bitácora, sección Descartado, con el motivo.
+- Tras un error que se pudo prever o un imprevisto que obligó a replanear: lección en
+  `docs/LECCIONES.md` (`metodo:lecciones`), enlazada desde Imprevistos.
 
 ## Qué NO se documenta
 
 - Lo obvio desde el código bien nombrado (en ningún modo).
 - En `docs/`, lo que ya dice un docstring (modo `completos`): se enlaza, no se copia.
 - Cómo funciona una librería externa (se enlaza a su doc).
-- Historias de "intenté X y falló" salvo que la lección cambie una decisión; entonces va a
-  Descartado con una línea.
+- Historias de "intenté X y falló" en una entrada `breve`. En `detallado` sí van, porque son
+  parte de la receta; y si dejan regla, van además a `docs/LECCIONES.md`.

@@ -29,7 +29,43 @@ for f in AGENTS.md CLAUDE.md; do
 "
 done
 
+# Lecciones activas (metodo:lecciones): la Regla de cada una, máximo 8. Se ignoran los
+# comentarios HTML, donde la plantilla trae un ejemplo.
+if [ -f "docs/LECCIONES.md" ]; then
+  lecc=$(awk -v max=8 '
+    function flush() {
+      if (id != "" && act) { n++; if (n <= max) out = out (out != "" ? " | " : "") id " · " substr(regla != "" ? regla : tit, 1, 200) }
+      id = ""; act = 0; regla = ""
+    }
+    /<!--/ { c = 1 }
+    c { if (/-->/) c = 0; next }
+    /^## L-[0-9]+/ { flush(); id = $2; tit = $0; sub(/^## L-[0-9]+[[:space:]]*/, "", tit); sub(/^·[[:space:]]*/, "", tit); next }
+    /^## / { flush(); next }
+    id != "" && /\*\*Estado:\*\*[[:space:]]*activa/ { act = 1 }
+    id != "" && /\*\*Regla:\*\*/ { regla = $0; sub(/^.*\*\*Regla:\*\*[[:space:]]*/, "", regla) }
+    END { flush(); if (n > max) out = out " | (+" (n - max) " mas en docs/LECCIONES.md)"; printf "%s", out }
+  ' docs/LECCIONES.md | tr -d '\000-\010\013\014\016-\037')
+  if [ -n "$lecc" ]; then
+    ctx="$ctx
+Lecciones activas (respetalas al planear y delegar): $lecc"
+  fi
+fi
+
+# Uso del plan: la instantánea que escribe el status line de metodo (balanceador §7).
+uso_txt="${METODO_USO_DIR:-$HOME/.claude/metodo-uso}/ultimo.txt"
+if [ -f "$uso_txt" ] && [ -n "$(find "$uso_txt" -mmin -30 2>/dev/null)" ]; then
+  uso_nivel=$(sed -n 's/^nivel=//p' "$uso_txt" | head -n 1)
+  uso_res=$(sed -n 's/^resumen=//p' "$uso_txt" | head -n 1)
+  ctx="$ctx
+Uso del plan (status line, ultimos 30 min): $uso_res. Nivel: ${uso_nivel:-ok}. Antes de repartir trabajo aplica metodo:balanceador (seccion 7)."
+fi
+
 modo=$(printf '%s' "$instr" | grep -i -m1 'Comentarios en c' | grep -o -E 'sin-comentarios|minimos|completos' | head -n 1)
+detalle=$(printf '%s' "$instr" | grep -i -m1 'Detalle de bit' | grep -o -E 'breve|normal|detallado' | head -n 1)
+if [ -n "$detalle" ]; then
+  ctx="$ctx
+Detalle minimo de bitacora: $detalle (aprendizaje, procesos repetibles e incidentes van en detallado; ver metodo:documentacion)."
+fi
 if [ -n "$modo" ]; then
   ctx="$ctx
 Modo de comentarios en codigo: $modo (reglas en metodo:documentacion)."

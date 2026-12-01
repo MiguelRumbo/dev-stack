@@ -157,15 +157,26 @@ def rewrite(text, plugin, target, agents=()):
     return REF.sub(lambda m: f"metodo-{m.group(1)}" if m.group(1) in agents else m.group(0), text)
 
 
+SKILL_DIR_HINT = "<carpeta de esta skill>"
+
+
+def outside_claude(text):
+    """Variables que solo sustituye Claude Code: fuera de él, la carpeta de la skill se
+    nombra en texto y el id de sesión sobra (uso.py toma la sesión más reciente)."""
+    text = re.sub(r'\s*--sesion "\$\{CLAUDE_SESSION_ID\}"', "", text)
+    return text.replace("${CLAUDE_SKILL_DIR}", SKILL_DIR_HINT)
+
+
 def copy_skill(src, dest_root, plugin, target, agents):
     name = rename(plugin, src.name, target)
     dest = dest_root / name
-    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git"))
-    skill_md = dest / "SKILL.md"
-    text = skill_md.read_text(encoding="utf-8")
-    if name != src.name:
-        text = re.sub(r"^name:\s*.*$", f"name: {name}", text, count=1, flags=re.M)
-    skill_md.write_text(rewrite(text, plugin, target, agents), encoding="utf-8", newline="\n")
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+    # SKILL.md y sus referencias: todas pueden nombrar `metodo:<x>` o variables de Claude Code.
+    for md in sorted(dest.rglob("*.md")):
+        text = md.read_text(encoding="utf-8")
+        if md == dest / "SKILL.md" and name != src.name:
+            text = re.sub(r"^name:\s*.*$", f"name: {name}", text, count=1, flags=re.M)
+        md.write_text(outside_claude(rewrite(text, plugin, target, agents)), encoding="utf-8", newline="\n")
     return name
 
 
@@ -217,7 +228,9 @@ def context_text(plugin_dir, plugin, target, agents):
     text = ctx.read_text(encoding="utf-8").strip()
     tools = f"skills/{rename(plugin, 'balanceador', target)}/HERRAMIENTAS.md"
     extra = ("\nEn esta herramienta no corren los hooks de metodo: al terminar una tarea, revisa tú "
-             "que docs/BITACORA.md y docs/modulos/ esten al dia.\n"
+             "que docs/BITACORA.md y docs/modulos/ esten al dia; al empezar, lee las lecciones activas "
+             "de docs/LECCIONES.md.\n"
+             f"En las skills, {SKILL_DIR_HINT} es la carpeta donde esta su SKILL.md (ahi viven scripts/ y references/).\n"
              f"Como se lanzan subagentes y que nombre tiene cada skill aqui: {tools}.")
     return rewrite(f"# dev-stack: metodo\n\n{text}\n{extra}\n", plugin, target, agents)
 

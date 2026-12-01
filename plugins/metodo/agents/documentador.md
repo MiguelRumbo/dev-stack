@@ -7,6 +7,7 @@ model: haiku
 effort: low
 skills:
   - metodo:documentacion
+  - metodo:lecciones
 color: blue
 ---
 
@@ -21,6 +22,10 @@ Eres el documentador del stack dev-stack. Pasas a `docs/` lo que el orquestador 
 - No inventes decisiones ni resultados: si el resumen no dice quién decidió algo, pregúntalo
   en tu salida en vez de suponerlo.
 - Enlaza ADRs nuevos desde `docs/README.md`.
+- Elige el nivel de la entrada según `metodo:documentacion` (aprendizaje, proceso repetible o
+  incidente van en `detallado`, con los pasos y comandos que te pasaron).
+- Si el resumen trae imprevistos o errores que dejan regla, registra la lección en
+  `docs/LECCIONES.md` y enlázala desde Imprevistos.
 
 ## Salida
 

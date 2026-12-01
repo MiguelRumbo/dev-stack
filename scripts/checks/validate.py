@@ -138,6 +138,34 @@ def check_hooks(plugin_dir, manifest):
                         err(f"{rel(hooks_file)}: {event} usa {ref}, que no existe")
 
 
+SKILL_MAX_LINES = 500  # recomendación de https://code.claude.com/docs/en/skills (supporting files)
+SCRIPT_REF = re.compile(r"\$\{CLAUDE_SKILL_DIR\}/((?:scripts|references)/[A-Za-z0-9_./-]+)")
+LINK_REF = re.compile(r"\]\(((?:scripts|references)/[A-Za-z0-9_./-]+)\)")
+
+
+def check_skill_files(plugin_dir):
+    """Skills propias: SKILL.md corto, cada script o referencia nombrada existe, y los .py
+    se pueden leer con Python 3.8 (lo que exige ci.sh)."""
+    import ast
+    for skill_dir in sorted(d for d in plugin_dir.glob("skills/*") if d.is_dir()):
+        skill_md = skill_dir / "SKILL.md"
+        if not skill_md.exists():
+            continue
+        lines = skill_md.read_text(encoding="utf-8").count("\n")
+        if lines > SKILL_MAX_LINES:
+            err(f"{rel(skill_md)}: {lines} líneas; pasa lo de consulta a references/ (máximo {SKILL_MAX_LINES})")
+        for md in sorted(skill_dir.rglob("*.md")):
+            text = md.read_text(encoding="utf-8")
+            for ref in set(SCRIPT_REF.findall(text)) | set(LINK_REF.findall(text)):
+                if not (skill_dir / ref).exists():
+                    err(f"{rel(md)}: nombra {ref}, que no existe en {rel(skill_dir)}")
+        for py in sorted(skill_dir.rglob("*.py")):
+            try:
+                ast.parse(py.read_text(encoding="utf-8"), filename=str(py), feature_version=(3, 8))
+            except SyntaxError as e:
+                err(f"{rel(py)}:{e.lineno}: no es Python 3.8 válido ({e.msg})")
+
+
 def personal_words():
     words = set()
     market = load_json(ROOT / ".claude-plugin" / "marketplace.json") or {}
@@ -229,6 +257,7 @@ def main():
             for ref in set(re.findall(r"`(templates/[^`\s]+)`", init.read_text(encoding="utf-8"))):
                 if not (metodo / ref).exists():
                     err(f"{rel(init)}: plantilla {ref} no existe")
+        check_skill_files(metodo)
         words = personal_words()
         for f in list(metodo.glob("skills/**/*.md")) + list(metodo.glob("templates/**/*.md")) + list(metodo.glob("hooks/*")):
             content = f.read_text(encoding="utf-8")
