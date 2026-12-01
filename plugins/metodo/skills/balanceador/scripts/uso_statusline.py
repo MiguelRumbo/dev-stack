@@ -187,6 +187,11 @@ def desinstalar():
 
 
 def main(argv):
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if "--instalar" in argv:
         return instalar()
     if "--desinstalar" in argv:

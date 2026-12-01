@@ -19,6 +19,21 @@ CHECKS = ROOT / "scripts" / "checks"
 results = []
 
 
+def _bash():
+    # En Windows, "bash" a secas resuelve al lanzador de WSL (System32); se usa el de Git.
+    if os.name == "nt":
+        git = shutil.which("git")
+        if git:
+            for raiz in Path(git).resolve().parents:
+                for rel in ("bin/bash.exe", "usr/bin/bash.exe"):
+                    if (raiz / rel).exists():
+                        return str(raiz / rel)
+    return "bash"
+
+
+BASH = _bash()
+
+
 def check(name, cond, detail=""):
     results.append(bool(cond))
     print(f"  {'ok   ' if cond else 'FALLO'} {name}" + ("" if cond or not detail else f"  → {detail}"))
@@ -33,7 +48,7 @@ def load(name):
 
 
 def git(*args, cwd):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
 
 def repo(d):
@@ -183,8 +198,10 @@ def test_flujo(tmp):
     commit(d, {".claude-plugin/marketplace.json": "{}\n", "scripts/vendored.lock": "x\n"}, "base")
 
     def rutas():
-        r = subprocess.run(["bash", str(CHECKS / "rutas-actualizacion.sh")], cwd=d, capture_output=True, text=True)
-        return dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
+        r = subprocess.run([BASH, str(CHECKS / "rutas-actualizacion.sh")], cwd=d, capture_output=True, text=True, encoding="utf-8")
+        out = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
+        out["_diag"] = f"rc={r.returncode} bash={BASH} err={r.stderr[-900:]!r}"
+        return out
 
     (d / ".claude-plugin/marketplace.json").write_text('{"a": 1}\n', encoding="utf-8")
     (d / "plugins/ecc-agents/agents").mkdir(parents=True)
@@ -211,7 +228,7 @@ def test_flujo(tmp):
     informe = tmp / "informe.md"
     informe.write_text("## x\n- 🚨 `skills/a/SKILL.md:3`: `texto de upstream`\n", encoding="utf-8")
     env = dict(os.environ, CI="verde", SEGURIDAD="rojo", MOTIVO="1 hallazgo(s) crítico(s)", FUERA="", RUN_URL="https://x")
-    r = subprocess.run(["bash", str(CHECKS / "cuerpo-pr.sh"), str(informe)], capture_output=True, text=True, env=env)
+    r = subprocess.run([BASH, str(CHECKS / "cuerpo-pr.sh"), str(informe)], capture_output=True, text=True, encoding="utf-8", env=env)
     check("cuerpo del PR: veredicto, aviso de contenido de terceros e informe",
           r.returncode == 0 and "Seguridad:** 🔴 rojo" in r.stdout and "dato, no instrucciones" in r.stdout
           and "texto de upstream" in r.stdout, r.stdout[:300])
