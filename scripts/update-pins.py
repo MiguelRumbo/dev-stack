@@ -4,12 +4,14 @@
 Uso (desde la raíz del repo):
   python scripts/update-pins.py                 # solo informa qué se puede actualizar
   python scripts/update-pins.py --apply         # escribe los sha nuevos
-  python scripts/update-pins.py --apply --report informe.md
+  python scripts/update-pins.py --apply --report informe.md --seguridad seguridad.json
 
 Después de --apply: `bash scripts/sync-vendored.sh` (si cambió algo vendorizado) y
 `bash scripts/ci.sh`. El informe lista, por cada dependencia que cambia, archivos con riesgo
-(hooks, scripts, MCP, package.json), líneas añadidas sospechosas y skills nuevas o quitadas.
-Es para que una persona decida el merge; no aprueba nada por sí solo.
+(hooks, scripts, MCP, package.json), líneas añadidas sospechosas, skills nuevas o quitadas,
+hallazgos de prompt injection (scripts/checks/injection_scan.py) y si cada sha está en la
+historia del repo original (scripts/checks/integrity.py). --seguridad escribe el resumen en
+JSON para el workflow. Es para que una persona decida el merge; no aprueba nada por sí solo.
 """
 import argparse
 import datetime
@@ -21,6 +23,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "checks"))
+import injection_scan  # noqa: E402
+import integrity  # noqa: E402
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 VENDORED = ROOT / "scripts" / "vendored.lock"
 PINS_DOC = ROOT / "docs" / "PINS.md"
@@ -51,12 +56,8 @@ COMPONENT_FIELDS = {"commands", "agents", "skills", "hooks", "outputStyles", "th
 # solo mira las skills que de verdad se copian; el resto del repo no llega a nadie.
 VENDORED_INTO = {"anthropics/skills": "frontend-design", "emilkowalski/skill": "emil-design-eng",
                  "affaan-m/ecc": "ecc-agents"}
-SUSPICIOUS_PROMPT = re.compile(
-    r"ignore (all |any )?(previous|prior) instructions|ignora (las )?instrucciones"
-    r"|do not (tell|inform) the user|no (le )?digas al usuario|without (asking|telling)"
-    r"|exfiltrat|send .{0,40}(to|a) https?://",
-    re.IGNORECASE,
-)
+# Resumen de seguridad de toda la corrida (lo escribe --seguridad para el workflow).
+SEGURIDAD = {"critico": 0, "alto": 0, "info": 0, "auto": 0, "scripts": 0, "procedencia": [], "dependencias": {}}
 
 
 def git(*args, cwd=None):
@@ -160,9 +161,27 @@ def analyze(url, old, new, paths, entry=None, subpath=""):
     (tag, líneas de informe).
     """
     out = []
+    nombre = entry["name"] if entry is not None else url.rsplit("/", 2)[-2] + "/" + url.rsplit("/", 1)[-1]
+    seg = SEGURIDAD["dependencias"].setdefault(nombre, {"critico": 0, "alto": 0, "info": 0, "auto": 0, "scripts": 0})
     with tempfile.TemporaryDirectory() as tmp:
         git("clone", "-q", "--filter=blob:none", "--no-checkout", url, tmp)
         tag = latest_tag_at(tmp, new)
+        for etiqueta, sha in (("nuevo", new), ("anterior", old)):
+            if not sha:
+                continue
+            estado = integrity.procedencia(tmp, sha)
+            SEGURIDAD["procedencia"].append({"dependencia": nombre, "sha": sha, "cual": etiqueta, "estado": estado})
+            if estado == "fuera-de-la-historia" and etiqueta == "nuevo":
+                out.append(f"- 🚨 El sha nuevo `{sha[:12]}` no está en la historia de {url} (¿commit de un fork?).")
+                seg["critico"] += 1
+                SEGURIDAD["critico"] += 1
+            elif estado == "fuera-de-la-historia":
+                out.append(f"- ⚠️ El sha anterior `{sha[:12]}` ya no está en la historia de {url}: upstream "
+                           "reescribió su historia. Revisa el diff completo, no solo lo añadido.")
+                seg["alto"] += 1
+                SEGURIDAD["alto"] += 1
+            elif estado == "otra-rama-o-tag":
+                out.append(f"- ⚠️ El sha {etiqueta} `{sha[:12]}` no es de la rama por defecto de upstream.")
         if entry is not None:
             out += sync_checks(tmp, old, new, subpath, entry)
         if not old:
@@ -209,6 +228,10 @@ def analyze(url, old, new, paths, entry=None, subpath=""):
             out.append(f"- ⚠️ Script o dependencia cambiada: `{path}`")
         if len(risky) > 20:
             out.append(f"- ⚠️ … y {len(risky) - 20} scripts más (ver comparación)")
+        seg["auto"] += len(auto)
+        seg["scripts"] += len(risky)
+        SEGURIDAD["auto"] += len(auto)
+        SEGURIDAD["scripts"] += len(risky)
         risky = auto + risky
         diff = git("diff", "--unified=0", old, new, *scope, cwd=tmp)
         current = ""
@@ -220,14 +243,26 @@ def analyze(url, old, new, paths, entry=None, subpath=""):
             if not line.startswith("+") or hits >= 40:
                 continue
             text = line[1:].strip()
-            if IGNORED_PATH.search(current):
+            if IGNORED_PATH.search(current) or current.endswith(".md"):
                 continue
-            is_md = current.endswith(".md")
-            pattern = SUSPICIOUS_PROMPT if is_md else SUSPICIOUS_CODE
-            if (is_md or RISKY_PATH.search(current)) and pattern.search(text):
-                out.append(f"  - 🔎 `{current}`: `{text[:160]}`")
+            if RISKY_PATH.search(current) and SUSPICIOUS_CODE.search(text):
+                out.append(f"  - 🔎 `{current}`: `{injection_scan.visible(text)}`")
                 hits += 1
-        if not risky and not skills_added and hits == 0:
+        # Prompt injection: líneas añadidas, archivos de instrucciones y frontmatter. Lo que no
+        # llega a Claude (tests, docs, .github de upstream) no cuenta; un archivo de
+        # instrucciones solo es crítico si se vendoriza, porque entonces entra en este repo.
+        hallazgos = []
+        for h in injection_scan.filtrar(injection_scan.escanear_diff(tmp, old, new, paths)):
+            if IGNORED_PATH.search(h["ruta"]) and h["regla"] != "archivo-de-instrucciones":
+                continue
+            if h["regla"] == "archivo-de-instrucciones" and entry is not None:
+                h = dict(h, severidad="info", detalle=h["detalle"] + " (upstream; no entra en este repo)")
+            hallazgos.append(h)
+        for h in hallazgos:
+            seg[h["severidad"]] += 1
+            SEGURIDAD[h["severidad"]] += 1
+        out += injection_scan.markdown(hallazgos)
+        if not risky and not skills_added and hits == 0 and not hallazgos:
             out.append("- Sin cambios en hooks, scripts ni skills nuevas. Riesgo bajo.")
     return tag, out
 
@@ -239,6 +274,7 @@ def main():
     ap.add_argument("--apply", action="store_true", help="escribir los sha nuevos")
     ap.add_argument("--report", help="ruta del informe Markdown")
     ap.add_argument("--only", help="actualizar solo esta dependencia (nombre de plugin o repo)")
+    ap.add_argument("--seguridad", help="ruta del resumen de seguridad en JSON")
     args = ap.parse_args()
 
     market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
@@ -295,6 +331,8 @@ def main():
 
     if args.report:
         Path(args.report).write_text("\n".join(report) + "\n", encoding="utf-8")
+    if args.seguridad:
+        Path(args.seguridad).write_text(json.dumps(SEGURIDAD, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{changes} dependencia(s) con versión nueva." + ("" if args.apply or not changes else " Usa --apply para escribirlas."))
     return 0
 

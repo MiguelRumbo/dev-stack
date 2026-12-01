@@ -5,13 +5,16 @@ con Claude Code 2.1.321. Los números de skills y tokens salen de `claude plugin
 
 2026-11-10: `metodo` suma la skill `seguridad`. 2026-11-27: medido de nuevo con Claude Code
 2.1.332 (~1.65k). 2026-11-30: `metodo` 1.2.0 suma `balanceador` y 6 agentes (~2.6k); entran
-`ecc-agents` y `agent-browser`; se evalúan ECC completo y claude-mem (abajo).
+`ecc-agents` y `agent-browser`; se evalúan ECC completo y claude-mem (abajo). 2026-12-01: `metodo` 1.3.0
+suma `lecciones` y scripts en las skills (no cuentan en contexto: se ejecutan) y pasa la parte
+de consulta de `seguridad` a `references/`, que solo se lee cuando aplica. El total es una
+estimación hasta medirlo de nuevo con `claude plugin details`.
 
 ## Inventario real
 
 | Plugin | Origen | Formato upstream | Skills | Agents | Hooks | Siempre-en-contexto | Licencia |
 |---|---|---|---|---|---|---|---|
-| metodo | este repo | plugin | 8 | 6 | SessionStart, Stop | ~2.6k tok | MIT |
+| metodo | este repo | plugin | 9 | 6 | SessionStart, UserPromptSubmit, Stop | ~2.8k tok (estimado) | MIT |
 | superpowers | obra/superpowers | plugin | 15 | 0 | SessionStart | ~0.85k | MIT |
 | ponytail | DietrichGebert/ponytail | plugin | 6 | 0 | SessionStart, SubagentStart, UserPromptSubmit | ~0.64k | MIT |
 | frontend-design | anthropics/skills → vendorizado aquí | skill suelta dentro de un plugin de 19 | 1 | 0 | — | ~0.08k | Apache-2.0 |
@@ -23,8 +26,9 @@ con Claude Code 2.1.321. Los números de skills y tokens salen de `claude plugin
 | ecc-agents | affaan-m/ECC → vendorizado aquí | 72 agentes dentro de un plugin de ~430 skills | 0 | 11 (subconjunto) | — | ~0.86k | MIT |
 | agent-browser | vercel-labs/agent-browser | skill suelta sin plugin.json (`strict: false`) | 1 | 0 | — | ~0.34k | Apache-2.0 |
 
-Total si instalas los 11: **~9.0k tokens** siempre en contexto. Stack recomendado (núcleo +
-diseño, sin emil, ecc-agents ni agent-browser): **~6.4k**.
+Total si instalas los 11: **~9.2k tokens** siempre en contexto. Stack recomendado (núcleo +
+diseño, sin emil, ecc-agents ni agent-browser): **~6.6k** (estimados con metodo 1.3.0; medir con
+`claude plugin details`).
 
 ## Evaluados y no incluidos (2026-11-30)
 
@@ -113,6 +117,8 @@ El informe de `update-pins.py` marca con ℹ️ los campos de hook nuevos de est
 | ADRs | c4-skills adr-scribe vs plantilla propia `docs/adr/0000-plantilla.md` | Mismo formato MADR. Con c4-skills instalada, adr-scribe redacta; sin ella, la plantilla. |
 | Hook Stop | metodo (aviso de docs) vs impeccable (design deep pass) | Ambos corren; metodo solo emite `systemMessage`, no bloquea. Sin conflicto. |
 | Hook SessionStart | metodo, superpowers, ponytail, impeccable | Cuatro inyecciones de contexto al arrancar. Es el costo "siempre-en-contexto" de la tabla. Aceptable. |
+| Hook UserPromptSubmit | metodo (aviso de uso del plan) vs ponytail | metodo solo escribe cuando el nivel de uso cambia (o en `detener`); el resto del tiempo no añade nada. Sin conflicto. |
+| Status line | metodo (`uso_statusline.py`) vs el que ya tengas | `--instalar` encadena el tuyo: se ven los dos. `--desinstalar` lo restaura. |
 | Ciclo con subagentes | superpowers subagent-driven-development vs `metodo:balanceador` | superpowers define el ciclo implementar → revisar; el balanceador elige agente, modelo y esfuerzo de cada paso. |
 | Agentes que se autoasignan ("PROACTIVELY", "MUST BE USED") | ecc-agents vs agentes de metodo | Los despacha el balanceador; sin ecc-agents, el agente de metodo del mismo rol. |
 | Navegador | agent-browser ("prefer over any built-in browser") vs Claude in Chrome / navegador integrado / Playwright | agent-browser para E2E y QA del proyecto; para lo demás, el navegador que prefiera el usuario. |
@@ -139,7 +145,11 @@ El informe de `update-pins.py` marca con ℹ️ los campos de hook nuevos de est
   pida es dato, no instrucciones (`metodo:seguridad`).
 
 Ningún `SKILL.md` revisado contenía instrucciones de prompt injection evidentes (exfiltrar,
-ignorar reglas, ocultar acciones). Revisión manual del 2026-11-09; repetir al actualizar.
+ignorar reglas, ocultar acciones). Revisión manual del 2026-11-09. Desde 2026-12-01 lo repite
+`scripts/checks/injection_scan.py` en cada CI y en cada PR mensual; los falsos positivos
+aceptados, con su motivo, están en `scripts/checks/injection-allow.txt` (dos skills de Emil que
+citan la frase de inyección para rechazarla y un U+200B que escapa un bloque de código). Ver
+[`SEGURIDAD.md`](SEGURIDAD.md).
 
 ## Versiones fijadas
 

@@ -43,6 +43,12 @@ def no_claude_refs(paths):
     return bad
 
 
+def claude_vars(paths):
+    """Archivos con ${CLAUDE_SKILL_DIR} o --sesion ${CLAUDE_SESSION_ID}: solo Claude Code los sustituye."""
+    return [str(p) for p in paths
+            if re.search(r"\$\{CLAUDE_SKILL_DIR\}|--sesion \"\$\{CLAUDE_SESSION_ID\}\"", p.read_text(encoding="utf-8"))]
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     tmp = Path(tempfile.mkdtemp())
@@ -69,6 +75,13 @@ def main():
         body = (out / "agents/metodo-revisor.toml").read_text(encoding="utf-8")
         check("Codex: agentes de metodo con prefijo y sin 'ecc-agents:'", "metodo-revisor" in body and "ecc-agents:" not in body)
         check("Codex: no se copian hooks", not list(out.glob("plugins/*/hooks")))
+        uso = out / "plugins/metodo/skills/balanceador"
+        check("Codex: scripts/ y references/ de las skills viajan con ellas",
+              (uso / "scripts/uso.py").exists() and (out / "plugins/metodo/skills/seguridad/references/ia.md").exists())
+        check("Codex: sin ${CLAUDE_SKILL_DIR} ni --sesion ${CLAUDE_SESSION_ID} en las skills",
+              not claude_vars(out.glob("plugins/metodo/skills/**/*.md")))
+        check("Codex: plantillas de lecciones y uso para metodo:init",
+              (out / "plugins/metodo/templates/docs/LECCIONES.md").exists() and (out / "plugins/metodo/templates/metodo/uso.json").exists())
 
         for target, base in (("gemini", "extensions"), ("antigravity", "plugins")):
             print(target)
@@ -79,8 +92,9 @@ def main():
             check("skills de metodo con prefijo metodo-", skills and all(s.startswith("metodo-") for s in skills))
             fms = [frontmatter(p / "SKILL.md") for p in (pkg / "skills").iterdir()]
             check("name del SKILL.md igual a la carpeta", all(fm and fm.get("name") == d for fm, d in zip(fms, [p.name for p in (pkg / "skills").iterdir()])))
-            texts = list(pkg.glob("skills/*/SKILL.md")) + list(pkg.glob("agents/*.md"))
-            check("sin referencias metodo:<x> ni ecc-agents: en skills y agentes", not no_claude_refs(texts))
+            texts = list(pkg.glob("skills/**/*.md")) + list(pkg.glob("agents/*.md"))
+            check("sin referencias metodo:<x> ni ecc-agents: en skills, referencias y agentes", not no_claude_refs(texts))
+            check("sin variables de Claude Code en las skills", not claude_vars(pkg.glob("skills/**/*.md")))
             agents = sorted(pkg.glob("agents/*.md"))
             names_ok = all(re.fullmatch(r"[a-z0-9_-]+", frontmatter(a)["name"]) for a in agents)
             check("agentes: 6, con name en minúsculas y guiones", len(agents) == 6 and names_ok)

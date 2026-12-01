@@ -138,6 +138,85 @@ def check_hooks(plugin_dir, manifest):
                         err(f"{rel(hooks_file)}: {event} usa {ref}, que no existe")
 
 
+SKILL_MAX_LINES = 500  # recomendación de https://code.claude.com/docs/en/skills (supporting files)
+SCRIPT_REF = re.compile(r"\$\{CLAUDE_SKILL_DIR\}/((?:scripts|references)/[A-Za-z0-9_./-]+)")
+LINK_REF = re.compile(r"\]\(((?:scripts|references)/[A-Za-z0-9_./-]+)\)")
+
+
+def check_skill_files(plugin_dir):
+    """Skills propias: SKILL.md corto, cada script o referencia nombrada existe, y los .py
+    se pueden leer con Python 3.8 (lo que exige ci.sh)."""
+    import ast
+    for skill_dir in sorted(d for d in plugin_dir.glob("skills/*") if d.is_dir()):
+        skill_md = skill_dir / "SKILL.md"
+        if not skill_md.exists():
+            continue
+        lines = skill_md.read_text(encoding="utf-8").count("\n")
+        if lines > SKILL_MAX_LINES:
+            err(f"{rel(skill_md)}: {lines} líneas; pasa lo de consulta a references/ (máximo {SKILL_MAX_LINES})")
+        for md in sorted(skill_dir.rglob("*.md")):
+            text = md.read_text(encoding="utf-8")
+            for ref in set(SCRIPT_REF.findall(text)) | set(LINK_REF.findall(text)):
+                if not (skill_dir / ref).exists():
+                    err(f"{rel(md)}: nombra {ref}, que no existe en {rel(skill_dir)}")
+        for py in sorted(skill_dir.rglob("*.py")):
+            try:
+                ast.parse(py.read_text(encoding="utf-8"), filename=str(py), feature_version=(3, 8))
+            except SyntaxError as e:
+                err(f"{rel(py)}:{e.lineno}: no es Python 3.8 válido ({e.msg})")
+
+
+EVAL_PROMPT_FIELDS = {"schema_version", "name", "description", "tags", "plugins", "runs", "expected_outcome",
+                      "model", "max_turns", "timeout_seconds", "allowed_tools", "disallowed_tools",
+                      "append_system_prompt", "env"}
+EVAL_GRADERS = {"regex": "pattern", "tool_used": "tool", "tool_order": "before", "file_exists": "path",
+                "llm": None, "baseline": "baseline_file"}
+
+
+def check_evals(plugin_dir):
+    """Suite de `claude plugin eval` (https://code.claude.com/docs/en/plugin-evals): cada caso
+    con prompt o case.yaml, al menos un grader de un tipo válido, campos conocidos y regex que
+    compilan. No corre nada: correrla gasta uso del plan."""
+    evals = plugin_dir / "evals"
+    if not evals.is_dir():
+        return
+    cases = sorted({p.parent for p in evals.rglob("prompt.md")} | {p.parent for p in evals.rglob("case.yaml")})
+    for case in cases:
+        if "results" in case.relative_to(evals).parts:
+            continue
+        prompt, case_yaml = case / "prompt.md", case / "case.yaml"
+        if prompt.exists():
+            fm = frontmatter(prompt.read_text(encoding="utf-8")) or {}
+            for key in sorted(set(fm) - EVAL_PROMPT_FIELDS):
+                err(f"{rel(prompt)}: campo '{key}' que claude plugin eval no acepta")
+        if case_yaml.exists():
+            text = case_yaml.read_text(encoding="utf-8")
+            for key in ("schema_version", "name"):
+                if not re.search(rf"^{key}:", text, re.M):
+                    err(f"{rel(case_yaml)}: falta {key}")
+            script = re.search(r"scaffold_script:\s*(\S+)", text)
+            if script and not (case / script.group(1)).exists():
+                err(f"{rel(case_yaml)}: scaffold_script {script.group(1)} no existe")
+        graders = sorted((case / "graders").glob("*.md"))
+        if not graders:
+            err(f"{rel(case)}: caso sin graders")
+        for g in graders:
+            gfm = frontmatter(g.read_text(encoding="utf-8")) or {}
+            kind = gfm.get("type", "")
+            if kind not in EVAL_GRADERS:
+                err(f"{rel(g)}: type '{kind}' no es un grader válido ({', '.join(EVAL_GRADERS)})")
+                continue
+            need = EVAL_GRADERS[kind]
+            if need and not gfm.get(need):
+                err(f"{rel(g)}: un grader {kind} necesita '{need}'")
+            for key in ("pattern", "input_match"):
+                if gfm.get(key):
+                    try:
+                        re.compile(gfm[key].strip("'\""))
+                    except re.error as e:
+                        err(f"{rel(g)}: {key} no compila ({e})")
+
+
 def personal_words():
     words = set()
     market = load_json(ROOT / ".claude-plugin" / "marketplace.json") or {}
@@ -229,6 +308,8 @@ def main():
             for ref in set(re.findall(r"`(templates/[^`\s]+)`", init.read_text(encoding="utf-8"))):
                 if not (metodo / ref).exists():
                     err(f"{rel(init)}: plantilla {ref} no existe")
+        check_skill_files(metodo)
+        check_evals(metodo)
         words = personal_words()
         for f in list(metodo.glob("skills/**/*.md")) + list(metodo.glob("templates/**/*.md")) + list(metodo.glob("hooks/*")):
             content = f.read_text(encoding="utf-8")

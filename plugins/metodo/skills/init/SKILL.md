@@ -31,13 +31,27 @@ también es `${CLAUDE_PLUGIN_ROOT}/templates/`.
    - ¿Puede Claude commitear directo en `main` para `docs(bitacora)` y `chore`? Sí/No.
    - ¿Modo de comentarios en código? `sin-comentarios` / `minimos` / `completos` (ver
      `documentacion`; recomendar según el código existente, o `minimos` si no hay).
+   - ¿Detalle mínimo de la bitácora? `breve` / `normal` / `detallado` (recomendar `normal`;
+     `detallado` si es un proyecto de aprendizaje o se entrega a otra persona).
    - ¿Instalar c4-skills para este proyecto? (recomendar sí si es para cliente/entregable).
    - ¿Maneja datos personales o exige algún marco (ISO 27001, RGPD, LFPDPPP)? Va a
      `docs/seguridad.md` → Cumplimiento.
    - ¿Con qué herramientas se va a trabajar? Claude Code / Codex / Gemini CLI / Antigravity
      (varias). Decide si se crea `GEMINI.md`; `AGENTS.md` y `CLAUDE.md` se crean siempre.
 
-3. **Copiar y rellenar plantillas**:
+3. **Copiar y rellenar plantillas** con el script, que nunca sobrescribe lo que ya existe y
+   avisa de los marcadores que queden sin rellenar:
+
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/scaffold.py" --proyecto "<nombre>" --proposito "<una línea>" \
+     --arquitectura "<modular por contratos (ver docs/arquitectura.md) | carpeta plana; proyecto pequeño>" \
+     --comentarios <modo> --detalle-bitacora <nivel> --main-directo "<solo docs(bitacora) y chore | nunca>" \
+     [--gemini] [--usuario "<nombre>"] [--dry-run]
+   ```
+
+   Fuera de Claude Code, `${CLAUDE_SKILL_DIR}` es la carpeta de este `SKILL.md`. Después,
+   completa a mano lo que el script no sabe (decisiones de la primera entrada de bitácora,
+   ADR 0001 con el porqué). Lo que copia:
    - `templates/AGENTS.md` → `./AGENTS.md`: las instrucciones del proyecto, comunes a todas
      las herramientas. Si ya existe, proponer **añadir** la sección "Método de trabajo".
    - `templates/CLAUDE.md` → `./CLAUDE.md`: importa `AGENTS.md` y añade lo propio de Claude
@@ -52,21 +66,26 @@ también es `${CLAUDE_PLUGIN_ROOT}/templates/`.
      con las respuestas (arquitectura modular sí/no y por qué).
    - `templates/docs/modulos/_plantilla.md` → `docs/modulos/_plantilla.md`
    - `templates/docs/seguridad.md` → `docs/seguridad.md`
-   - Crear `docs/planes/.gitkeep`.
-   Reemplazar `{{PROYECTO}}`, `{{PROPOSITO}}`, `{{FECHA}}`, `{{USUARIO}}`, `{{ARQUITECTURA}}`,
-   `{{COMENTARIOS}}`, `{{MAIN_DIRECTO}}` en todas. `{{USUARIO}}` = `git config user.name`; si
-   está vacío, preguntarlo en la ronda del paso 2.
+   - `templates/docs/LECCIONES.md` → `docs/LECCIONES.md` (ver `metodo:lecciones`)
+   - `templates/metodo/uso.json` → `.metodo/uso.json`: umbrales de uso del plan para
+     `metodo:balanceador` §7.
+   - Crea `docs/planes/.gitkeep`.
+   Marcadores: `{{PROYECTO}}`, `{{PROPOSITO}}`, `{{FECHA}}`, `{{USUARIO}}`, `{{ARQUITECTURA}}`,
+   `{{COMENTARIOS}}`, `{{DETALLE_BITACORA}}`, `{{MAIN_DIRECTO}}`. `{{USUARIO}}` =
+   `git config user.name`; si está vacío, preguntarlo en la ronda del paso 2.
 
-4. **`.gitignore`**: si no existe, crear uno mínimo para el stack detectado más
-   `.env*` (con excepción `!.env.example`), `.interface-design/cache/` (si aplica), `*.local`,
-   `*.pem`, `*.key`. Proponer (sin instalar) un pre-commit con `gitleaks`.
+4. **`.gitignore`**: si no existe, el script crea uno mínimo (`.env*` con excepción
+   `!.env.example`, `*.local`, `*.pem`, `*.key`); añade lo del stack detectado y
+   `.interface-design/cache/` si aplica. Si ya existe, el script dice qué entradas le faltan:
+   proponlas. Proponer (sin instalar) un pre-commit con `gitleaks`.
 
 5. **Regla de lint de imports cruzados** (solo si eligió arquitectura modular):
    - JS/TS: proponer `eslint-plugin-import` con `import/no-restricted-paths` o
      `dependency-cruiser`. Escribir la config, no instalar sin aprobación (requiere ADR corto
      de dependencia según `metodo`).
    - Python: `import-linter` con contratos `independence` entre `src/modules/*`.
-   - Otros: anotar en `docs/arquitectura.md` que la regla se vigila por revisión y grep.
+   - Otros: anotar en `docs/arquitectura.md` que la regla se vigila por revisión y con el
+     script de `metodo:arquitectura-modular` (`check_imports.py`), que no instala nada.
 
 6. **Esqueleto de código** (solo si eligió modular y el repo está vacío o casi): crear
    `src/kernel/` con registro mínimo, bus de eventos mínimo y config, en el lenguaje
@@ -77,6 +96,9 @@ también es `${CLAUDE_PLUGIN_ROOT}/templates/`.
    - Si se usa Codex, Gemini CLI o Antigravity: `bash scripts/install-agents.sh <herramienta>`
      desde una copia de dev-stack (ver `docs/MULTI-AGENTE.md` de dev-stack).
    - `/plugin install c4-skills@dev-stack` si dijo que sí.
+   - En Claude Code, si aún no está en esta máquina: proponer el status line de uso
+     (`metodo:balanceador` §7). Edita `~/.claude/settings.json`, así que solo con un sí
+     explícito del usuario.
    - Primera sesión de trabajo: `metodo` Fase 1.
    - Commit: `chore(docs): inicializar estructura del stack`.
 

@@ -44,6 +44,9 @@ queda en `~/.dev-stack/<herramienta>/`.
 | Modelo y esfuerzo del agente | `model` + `effort` | `model_reasoning_effort` (el modelo lo pone tu cuenta) | heredado de la sesión | `flash_lite` / `flash` / `pro` |
 | Contexto del método al iniciar | hook SessionStart | `AGENTS.md` del proyecto | `GEMINI.md` de la extensión | `rules/AGENTS.md` del plugin |
 | Aviso de docs pendientes | hook Stop | — | — | — |
+| Lecciones activas al iniciar | hook SessionStart | `AGENTS.md` dice leerlas | igual | igual |
+| Uso del plan (balanceador §7) | status line de metodo + hook UserPromptSubmit | `uso.py estado` lee `rate_limits` del rollout | `uso.py` con `presupuesto_tokens` (sin % del plan) | manual con `presupuesto_tokens` |
+| Scripts y referencias de las skills | `${CLAUDE_SKILL_DIR}` | `<carpeta de esta skill>` | igual | igual |
 | Plantillas de `/metodo:init` | sí | sí | sí | sí |
 
 En Gemini y Antigravity las skills no llevan prefijo de plugin, por eso las de `metodo` se

@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: leccion-tras-un-error
+tags: [basico, lecciones, scaffold]
+context:
+  scaffold_script: fixture.sh

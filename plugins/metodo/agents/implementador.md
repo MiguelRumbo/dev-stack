@@ -41,3 +41,5 @@ Eres un implementador del stack dev-stack. Haces **una** tarea del plan, complet
 - Comandos de test corridos y su resultado real (copiado, no resumido como "pasan").
 - Docs actualizados.
 - Decisiones o dudas para la bitácora.
+- Imprevistos: lo que no esperabas (un supuesto falso, una herramienta que se comportó
+  distinto) y qué lo habría evitado. El orquestador decide si deja lección.

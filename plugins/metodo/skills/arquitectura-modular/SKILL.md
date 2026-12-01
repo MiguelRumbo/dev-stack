@@ -123,6 +123,12 @@ Prohibido: importar `modules/a/...` desde `modules/b/...`. Se vigila con una reg
 (`no-restricted-imports`, `import/no-restricted-paths`, `dependency-cruiser`, `archunit`,
 `import-linter` según lenguaje). Configurarla en `/metodo:init`.
 
+Mientras no haya lint, o para revisar un cambio en Fase 5, el script de esta skill lo
+comprueba en JS, TS y Python sin instalar nada:
+`python3 "${CLAUDE_SKILL_DIR}/scripts/check_imports.py" [--modulos src/modules] [--contrato contract]`.
+Reporta `ruta:línea` de cada import que entra en las tripas de otro módulo y sale con 1 si
+hay alguno. Fuera de Claude Code, `${CLAUDE_SKILL_DIR}` es la carpeta de este `SKILL.md`.
+
 ## Apagar un módulo
 
 Un módulo se apaga en configuración (`config.modules.pagos = false` o variable de entorno).
