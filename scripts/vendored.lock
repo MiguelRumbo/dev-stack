@@ -1,4 +1,4 @@
 # repo sha  (lo escribe scripts/update-pins.py; lo lee scripts/sync-vendored.sh)
-anthropics/skills 2c5958ecac7cee2b583967a2c4981d0f4a75c579
-emilkowalski/skill 715c1807e08c497cfd1dc4feb450a2a3300ef2a9
+anthropics/skills 6e83444ffacecd38b93d1be8381967de84a427f6
+emilkowalski/skill cdc447ac47ade70daa931b5134a56f9ba0b26e95
 affaan-m/ecc 4adeee6732a12d1540f49a4d50a38ce8c97f9a53

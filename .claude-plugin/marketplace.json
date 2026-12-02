@@ -37,7 +37,7 @@
       "source": {
         "source": "github",
         "repo": "DietrichGebert/ponytail",
-        "sha": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846"
+        "sha": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
       },
       "description": "Lazy senior dev: la solución más corta que funciona. YAGNI, stdlib primero, sin abstracciones no pedidas. Activo en fase de ejecución.",
       "category": "productivity"
@@ -53,7 +53,7 @@
       "source": {
         "source": "github",
         "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
-        "sha": "6ae86f61f520d6ca229d2f40e070410638c908c5"
+        "sha": "1edeab8d34078fe4d785c80889de447ed1c9fa86"
       },
       "description": "Catálogo consultable: estilos, paletas, pares tipográficos, charts y guías por stack (incluye React Native). Propone opciones; no decide.",
       "category": "design"
@@ -64,7 +64,7 @@
         "source": "git-subdir",
         "url": "pbakaus/impeccable",
         "path": "plugin",
-        "sha": "ebe9c265f416f7f9b83ed424ed5b9bd0d2684536"
+        "sha": "1562d252b763288dcb3b7e80c7a04883a4a92e28"
       },
       "description": "Vocabulario de diseño y detección de antipatrones. Audita, critica y pule lo construido. Nota: descarga un binario en su primer uso.",
       "category": "design"
@@ -111,7 +111,7 @@
       "source": {
         "source": "github",
         "repo": "vercel-labs/agent-browser",
-        "sha": "3f43a2affd9944298104b7bb39d5f241aef85e91"
+        "sha": "c38b566281fcf37b822d90c7af985c10d5ee544e"
       },
       "strict": false,
       "description": "OPCIONAL. Automatización de navegador por CLI (Vercel): navegar, llenar formularios, capturas, E2E y QA exploratorio. Requiere `npm i -g agent-browser && agent-browser install`.",
