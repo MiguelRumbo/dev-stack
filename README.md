@@ -189,7 +189,9 @@ bash scripts/ci.sh --seguridad  # solo el grupo de seguridad; con --red, tambié
 
 GitHub Actions corre el mismo script en cada push a `main` y en cada PR, en Linux y Windows
 (`.github/workflows/ci.yml`), más un job `seguridad` con red y herramientas fijadas
-(gitleaks, zizmor, actionlint). Es el doble check: lo que pasa en local pasa allí.
+(gitleaks, zizmor, actionlint y NVIDIA SkillSpector). Para revisar una skill antes de instalarla,
+usa `metodo:skill-inspector`. Para ejecutar el escaneo automático local, usa
+`bash scripts/ci.sh --seguridad --skillspector` con SkillSpector en el PATH.
 
 Qué se comprueba: JSON y manifiestos válidos, plugins de terceros fijados a un `sha`, skills con
 frontmatter correcto, rutas de hooks y plantillas, referencias `metodo:<skill>` y `metodo:<agente>` existentes,
@@ -275,7 +277,7 @@ dev-stack/
   .claude-plugin/marketplace.json
   plugins/
     metodo/                 # plugin propio
-      skills/{metodo,balanceador,arquitectura-modular,patrones-diseno,documentacion,git-flujo,seguridad,lecciones,init}/
+      skills/{metodo,balanceador,arquitectura-modular,patrones-diseno,documentacion,git-flujo,seguridad,skill-inspector,lecciones,init}/
         */scripts/          # lo determinista: puntaje, uso, statusline, imports, scaffold, bitácora, lecciones
         */references/       # lo de consulta, cargado solo cuando hace falta (ISO 27001, IA, plantillas)
       agents/               # explorador, planificador, implementador, revisor, auditor-seguridad, documentador

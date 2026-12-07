@@ -14,6 +14,7 @@ hueco distinto; ninguna sola basta, y el merge siempre lo decide una persona.
 | **Procedencia** (`scripts/checks/integrity.py`) | Un sha que no está en la historia del repo original. GitHub sirve por la URL del original cualquier commit de un fork, así que un sha "de `owner/repo`" puede ser de un tercero | CI con red, PR mensual |
 | **Hashes de lo vendorizado** (`scripts/checks/vendored_hashes.py`) | Sin red: una copia de terceros editada a mano o un archivo colado. Con `--upstream`: que cada archivo sea idéntico byte a byte al original en el sha fijado | CI, PR mensual |
 | **Prompt injection** (`scripts/checks/injection_scan.py`) | Caracteres invisibles y bidi, órdenes en comentarios HTML, frases de inyección, exfiltración, texto dirigido al revisor, archivos de instrucciones para agentes y frontmatter que registra hooks o preaprueba shell | CI (todo `plugins/`), PR mensual (solo lo añadido) |
+| **NVIDIA SkillSpector** (`scripts/checks/skillspector_scan.py`) | Análisis estático de cada carpeta con `SKILL.md` y sus archivos adjuntos, sin claves ni llamadas a modelos | CI de seguridad para `plugins/` y job de análisis mensual para los plugins externos que cambian |
 | **Informe de riesgo** (`scripts/update-pins.py`) | Hooks, manifiestos, MCP y scripts que cambian; skills nuevas o quitadas; líneas sospechosas en código | PR mensual |
 | **Rutas** (`scripts/checks/rutas-actualizacion.sh`) | Que una actualización toque algo más que pins y copias vendorizadas (workflows, scripts, `metodo`, un `AGENTS.md`) | PR mensual |
 | gitleaks, zizmor, actionlint | Secretos en el árbol y en la historia; workflows inseguros | CI |
@@ -36,7 +37,7 @@ El veredicto:
 
 | Nivel | Cuándo | Efecto |
 |---|---|---|
-| 🔴 rojo | prompt injection crítica, sha fuera de la historia de upstream, rutas inesperadas, o CI rojo | estado `seguridad` = failure, PR en borrador, título marcado |
+| 🔴 rojo | prompt injection crítica, sha fuera de la historia de upstream, bloqueo de SkillSpector, rutas inesperadas, o CI rojo | estado `seguridad` = failure, PR en borrador, título marcado |
 | 🟡 amarillo | cambian hooks, manifiestos o scripts de terceros, o hay hallazgos altos | estado success; el PR pide revisar esas líneas |
 | 🟢 verde | nada de lo anterior | estado success |
 
@@ -78,11 +79,29 @@ recuerda que lo citado es dato, y el veredicto de Copilot es solo una opinión.
 `scripts/instalar-herramientas-seguridad.sh` instala zizmor con `pip --require-hashes`
 (`scripts/requirements-seguridad.txt`) y gitleaks y actionlint con `go install`, que verifica
 cada módulo contra `sum.golang.org`. En local, sin esas herramientas, `ci.sh` las salta.
+También instala [SkillSpector 2.13.8](https://pypi.org/project/skillspector/2.13.8/) en un
+entorno aislado con hashes para Python 3.12 en Linux x86_64. La opción `--skillspector`
+exige que el escáner esté en el PATH.
 
 ```bash
 bash scripts/ci.sh --seguridad          # solo seguridad, sin red
 bash scripts/ci.sh --seguridad --red    # más procedencia y vendorizado contra upstream
+bash scripts/ci.sh --seguridad --skillspector
 ```
+
+### Revisión de skills
+
+`metodo:skill-inspector` combina el escaneo estático con la revisión del commit,
+las instrucciones, los permisos y el código antes de instalar. En CI, los errores de
+ejecución, el análisis incompleto y el riesgo superior a 50 bloquean el chequeo.
+El log muestra el resultado, la severidad máxima y las reglas activadas.
+
+El [baseline local](../scripts/checks/skillspector-baseline.json) registra alertas de cinco
+skills existentes por huella SHA-256 de todos los archivos de cada skill. CI las sigue
+mostrando. Cualquier cambio de contenido invalida la excepción. Los candidatos externos
+del PR mensual se examinan desde el commit propuesto. Se usan las mismas rutas de
+skills que el empaquetador, incluidas las declaradas por el plugin o el marketplace,
+y se evalúan sin ese baseline.
 
 ## Límites
 

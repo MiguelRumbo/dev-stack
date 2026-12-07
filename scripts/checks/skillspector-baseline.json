@@ -1,0 +1,22 @@
+{
+  "emil-design-eng/skills/choreograph/SKILL.md": {
+    "sha256": "71e076e5dde602092849058e348f1dc678ebdbe6c658130d44a2fa48ae9d7d6d",
+    "motivo": "La frase detectada es un ejemplo defensivo. Los límites de cobertura corresponden a ejemplos TSX de animación."
+  },
+  "emil-design-eng/skills/improve-animations/SKILL.md": {
+    "sha256": "1c8ef11a4089f5204c18beb5300131c4c17efcc562db67e7189ee821be8b0113",
+    "motivo": "Las coincidencias corresponden a un ejemplo defensivo y a caracteres de ancho cero que preceden delimitadores de Markdown en la plantilla."
+  },
+  "emil-design-eng/skills/review-animations/SKILL.md": {
+    "sha256": "545600f9197bbbbfcb89e920642bed4a24f81883a3730f14865393f5713f33ab",
+    "motivo": "La cobertura parcial corresponde a un límite del analizador en ejemplos de CSS y TSX de STANDARDS.md."
+  },
+  "metodo/skills/arquitectura-modular/SKILL.md": {
+    "sha256": "92facc53d3f848f0c8cb539af7a02eb510c0ee0ffb06f70e311f09971ce6323d",
+    "motivo": "El analizador estático no resuelve límites de argumentos en la salida de check_imports.py."
+  },
+  "metodo/skills/balanceador/SKILL.md": {
+    "sha256": "64d520b54517311beeb0c41a360b4a60e8d237ee3fc3212e9db8b3b704f78dd8",
+    "motivo": "El encadenado opcional del status line ejecuta el comando configurado por el usuario. El JSON de entrada se pasa por stdin; el escáner lo atribuye al argumento de ejecución."
+  }
+}

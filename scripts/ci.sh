@@ -5,6 +5,7 @@
 #      bash scripts/ci.sh --seguridad  # solo el grupo de seguridad
 #      bash scripts/ci.sh --red        # además, chequeos con red: procedencia de los sha y
 #                                      # copias vendorizadas = upstream
+#      bash scripts/ci.sh --skillspector  # exige el escáner estático de NVIDIA
 # Las opciones se combinan. gitleaks, zizmor, actionlint y shellcheck corren si están en el PATH.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,11 +14,13 @@ cd "$root" || exit 1
 with_claude=0
 only_security=0
 with_network=0
+with_skillspector=0
 for arg in "$@"; do
   case "$arg" in
     --claude) with_claude=1 ;;
     --seguridad) only_security=1 ;;
     --red) with_network=1 ;;
+    --skillspector) with_skillspector=1 ;;
     *) echo "Opción desconocida: $arg"; exit 2 ;;
   esac
 done
@@ -30,6 +33,8 @@ for c in python3 python py; do
 done
 [ -n "$PY" ] || { echo "Falta Python 3.8+"; exit 1; }
 export PY
+# Las pruebas importan scripts que también se inspeccionan como parte de las skills.
+export PYTHONDONTWRITEBYTECODE=1
 
 failed=()
 group() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::group::$1"; else echo; echo "== $1"; fi; }
@@ -68,6 +73,10 @@ fi
 step "Prompt injection en plugins/" "$PY" scripts/checks/injection_scan.py
 step "Hashes de lo vendorizado (manifiesto)" "$PY" scripts/checks/vendored_hashes.py
 step "Tests de seguridad" "$PY" scripts/tests/seguridad.py
+if [ "$with_skillspector" = 1 ]; then
+  step "SkillSpector (skills propias y vendorizadas)" "$PY" scripts/checks/skillspector_scan.py \
+    plugins --baseline scripts/checks/skillspector-baseline.json
+fi
 if [ "$with_network" = 1 ]; then
   step "Procedencia de los sha fijados (sin commits de forks)" "$PY" scripts/checks/integrity.py
   step "Copias vendorizadas = upstream en el sha fijado" "$PY" scripts/checks/vendored_hashes.py --upstream
