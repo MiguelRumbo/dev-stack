@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   analizar:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -54,7 +54,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
         run: |
-          args=(--apply --report "$RUNNER_TEMP/report.md" --seguridad "$RUNNER_TEMP/seguridad.json")
+          args=(--apply --skillspector --report "$RUNNER_TEMP/report.md" --seguridad "$RUNNER_TEMP/seguridad.json")
           [ -n "${ONLY:-}" ] && args+=(--only "$ONLY")
           python3 scripts/update-pins.py "${args[@]}"
           bash scripts/sync-vendored.sh
@@ -74,7 +74,7 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         run: |
           set +e
-          bash scripts/ci.sh --claude --red > "$RUNNER_TEMP/ci.log" 2>&1
+          bash scripts/ci.sh --claude --red --skillspector > "$RUNNER_TEMP/ci.log" 2>&1
           code=$?
           cat "$RUNNER_TEMP/ci.log"
           if [ "$code" = 0 ]; then echo "result=verde"; else echo "result=rojo"; fi >> "$GITHUB_OUTPUT"

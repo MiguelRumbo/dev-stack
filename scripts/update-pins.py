@@ -22,10 +22,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+from plugin_skills import skill_dirs
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts" / "checks"))
 import injection_scan  # noqa: E402
 import integrity  # noqa: E402
+import skillspector_scan  # noqa: E402
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 VENDORED = ROOT / "scripts" / "vendored.lock"
 PINS_DOC = ROOT / "docs" / "PINS.md"
@@ -57,7 +60,8 @@ COMPONENT_FIELDS = {"commands", "agents", "skills", "hooks", "outputStyles", "th
 VENDORED_INTO = {"anthropics/skills": "frontend-design", "emilkowalski/skill": "emil-design-eng",
                  "affaan-m/ecc": "ecc-agents"}
 # Resumen de seguridad de toda la corrida (lo escribe --seguridad para el workflow).
-SEGURIDAD = {"critico": 0, "alto": 0, "info": 0, "auto": 0, "scripts": 0, "procedencia": [], "dependencias": {}}
+SEGURIDAD = {"critico": 0, "alto": 0, "info": 0, "auto": 0, "scripts": 0,
+             "procedencia": [], "dependencias": {}, "skillspector": []}
 
 
 def git(*args, cwd=None):
@@ -154,7 +158,7 @@ def write_vendored(pins):
     VENDORED.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
-def analyze(url, old, new, paths, entry=None, subpath=""):
+def analyze(url, old, new, paths, entry=None, subpath="", with_skillspector=False):
     """Clona sin blobs y compara old..new dentro de `paths` (vacío = todo el repo).
 
     `entry` es la entrada del marketplace (None para un repo vendorizado). Devuelve
@@ -184,6 +188,18 @@ def analyze(url, old, new, paths, entry=None, subpath=""):
                 out.append(f"- ⚠️ El sha {etiqueta} `{sha[:12]}` no es de la rama por defecto de upstream.")
         if entry is not None:
             out += sync_checks(tmp, old, new, subpath, entry)
+            if with_skillspector:
+                try:
+                    git("-c", "core.hooksPath=/dev/null", "checkout", "--detach", new, cwd=tmp)
+                    candidate = (Path(tmp) / subpath).resolve()
+                    candidate.relative_to(Path(tmp).resolve())
+                    manifests = [directory / "SKILL.md" for directory in skill_dirs(candidate, entry)]
+                    ok, lines = skillspector_scan.scan(candidate, manifests=manifests)
+                except (OSError, ValueError, subprocess.CalledProcessError):
+                    ok, lines = False, ["SkillSpector: no se pudo analizar el candidato."]
+                out += lines
+                if not ok:
+                    SEGURIDAD["skillspector"].append(nombre)
         if not old:
             out.append("- Primera fijación: no hay versión anterior con la que comparar.")
             return tag, out
@@ -218,8 +234,8 @@ def analyze(url, old, new, paths, entry=None, subpath=""):
             out.append(f"- ➕ Skill nueva (más tokens en contexto): `{c.split(maxsplit=1)[1]}`")
         for c in skills_removed:
             out.append(f"- ➖ Skill quitada: `{c.split(maxsplit=1)[1]}`")
-        paths = [c.split()[-1] for c in changed]
-        relevant = [p for p in paths if not IGNORED_PATH.search(p)]
+        changed_paths = [c.split()[-1] for c in changed]
+        relevant = [p for p in changed_paths if not IGNORED_PATH.search(p)]
         auto = [p for p in relevant if AUTO_RUN_PATH.search(p)]
         risky = [p for p in relevant if RISKY_PATH.search(p) and p not in auto]
         for path in auto:
@@ -275,6 +291,7 @@ def main():
     ap.add_argument("--report", help="ruta del informe Markdown")
     ap.add_argument("--only", help="actualizar solo esta dependencia (nombre de plugin o repo)")
     ap.add_argument("--seguridad", help="ruta del resumen de seguridad en JSON")
+    ap.add_argument("--skillspector", action="store_true", help="escanear los plugins externos que cambian")
     args = ap.parse_args()
 
     market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
@@ -302,7 +319,7 @@ def main():
         changes += 1
         print(f"↑ {name:18} {old[:12] or '(sin fijar)'} -> {new[:12]}")
         paths = vendored_scope(name) if entry is None else ([subpath] if subpath else [])
-        tag, lines = analyze(url, old, new, paths, entry, subpath)
+        tag, lines = analyze(url, old, new, paths, entry, subpath, args.skillspector)
         report += [f"## {name} ({kind})", f"`{old[:12] or '—'}` → `{new[:12]}` {tag}".rstrip(), ""] + lines + [""]
         rows.append((name, spec, kind, new if args.apply else old, tag))
         if args.apply:

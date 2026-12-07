@@ -30,6 +30,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from plugin_skills import skill_dirs
+
 ROOT = Path(__file__).resolve().parent.parent
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 CORE = ["metodo", "superpowers", "ponytail"]
@@ -102,24 +104,6 @@ def resolve(entry, cache, offline):
     fetch(url, sha, repo_dir)
     plugin_dir = repo_dir / src["path"] if src.get("path") else repo_dir
     return plugin_dir, {"local": False, "url": url, "repo": spec, "sha": sha, "path": src.get("path", "")}
-
-
-def skill_dirs(plugin_dir, entry):
-    """Igual que Claude Code: `skills/` más lo que declaren plugin.json y la entrada."""
-    refs = ["./skills/"]
-    manifest = plugin_dir / ".claude-plugin" / "plugin.json"
-    if manifest.exists():
-        declared = json.loads(manifest.read_text(encoding="utf-8")).get("skills") or []
-        refs += [declared] if isinstance(declared, str) else declared
-    refs += entry.get("skills") or []
-    dirs = []
-    for ref in dict.fromkeys(refs):
-        base = (plugin_dir / ref).resolve()
-        if (base / "SKILL.md").exists():
-            dirs.append(base)
-        elif base.is_dir():
-            dirs += sorted(d for d in base.iterdir() if (d / "SKILL.md").exists())
-    return list(dict.fromkeys(dirs))
 
 
 def version_of(plugin_dir, entry, sha=""):

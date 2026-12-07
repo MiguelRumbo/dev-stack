@@ -42,7 +42,7 @@ jobs:
   # puede exigir "seguridad" y vale para los PR de personas y para los del bot.
   seguridad:
     name: seguridad
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,5 +50,5 @@ jobs:
           persist-credentials: false
       - name: Herramientas de seguridad (versiones verificadas)
         run: bash scripts/instalar-herramientas-seguridad.sh
-      - name: Prompt injection, hashes, procedencia, secretos y workflows
-        run: bash scripts/ci.sh --seguridad --red
+      - name: Seguridad de skills, hashes, procedencia, secretos y workflows
+        run: bash scripts/ci.sh --seguridad --red --skillspector

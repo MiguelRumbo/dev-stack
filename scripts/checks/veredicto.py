@@ -20,6 +20,8 @@ def veredicto(seg, rutas_ok=True, ci="verde"):
     motivos_rojo, motivos_amarillo = [], []
     if seg.get("critico"):
         motivos_rojo.append(f"{seg['critico']} hallazgo(s) crítico(s)")
+    if seg.get("skillspector"):
+        motivos_rojo.append(f"SkillSpector bloqueó {len(seg['skillspector'])} dependencia(s)")
     fuera = [p for p in seg.get("procedencia", [])
              if p.get("estado") == "fuera-de-la-historia" and p.get("cual", "nuevo") == "nuevo"]
     if fuera:
